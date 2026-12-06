@@ -106,18 +106,22 @@
         <!-- Dota Killstreak Announcer Banner -->
         <div id="killstreak-banner" class="killstreak-banner hidden"></div>
 
+        <!-- Close-up 3D Model Showcase Exit Control -->
+        <button id="btn-exit-preview" class="exit-preview-btn hidden">✕ EXIT 3D PREVIEW</button>
+
         <!-- Custom 3D Dota Model Importer Modal -->
         <div id="models-modal" class="overlay models-modal hidden">
           <div class="overlay-card models-modal-card">
             <div class="overlay-crest">📦</div>
             <h2>CUSTOM 3D DOTA MODELS</h2>
             <p class="relic-subtitle">
-              Sculpted PBR 3D heroes &amp; Super Bosses run built-in (Terrorblade uses your custom FBX model!). Optionally attach any external <code>.glb</code> / <code>.gltf</code> / <code>.fbx</code> model live in your browser (or add to <code>public/models/manifest.json</code>):
+              Sculpted PBR 3D heroes &amp; Super Bosses run built-in (Zeus Arcana &amp; Terrorblade use your custom 3D models!). Optionally attach any external <code>.glb</code> / <code>.gltf</code> / <code>.fbx</code> model live in your browser (or add to <code>public/models/manifest.json</code>):
             </p>
             <div class="model-controls">
               <select id="model-slot-select" class="model-select" aria-label="Character Model Slot"></select>
               <input id="model-file-input" type="file" accept=".glb,.gltf,.fbx" class="hidden" />
               <label for="model-file-input" class="dota-btn primary model-upload-btn">LOAD .GLB/.FBX</label>
+              <button id="btn-preview-model" class="dota-btn secondary">👁️ PREVIEW 3D</button>
               <button id="btn-reset-model" class="dota-btn secondary">RESET</button>
             </div>
             <div id="model-status-list" class="model-status-list"></div>
@@ -185,6 +189,9 @@
             </div>
             <button id="btn-overlay-action" class="dota-btn btn-primary btn-large">
               ENTER BATTLE
+            </button>
+            <button id="btn-view-3d-boss" class="dota-btn secondary overlay-preview-btn">
+              😈 PREVIEW 3D TERRORBLADE
             </button>
           </div>
         </div>

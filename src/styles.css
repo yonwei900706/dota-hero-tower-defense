@@ -676,6 +676,37 @@ body {
   color: #7dd3fc;
 }
 
+.overlay-preview-btn {
+  margin-top: 8px;
+  width: 100%;
+  border-color: #22d3ee;
+  color: #67e8f9;
+}
+
+.exit-preview-btn {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(9, 13, 20, 0.92);
+  border: 2px solid #22d3ee;
+  color: #67e8f9;
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.5);
+}
+
+.exit-preview-btn:hover {
+  background: rgba(14, 116, 144, 0.85);
+  color: #ffffff;
+}
+
 .spell-btn.active-spell {
   box-shadow: 0 0 16px rgba(250, 204, 21, 0.75);
   border-color: #fde047;

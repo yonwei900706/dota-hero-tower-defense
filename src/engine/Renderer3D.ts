@@ -16,7 +16,7 @@ import {
   RIVER_BRIDGES,
 } from '../data/map';
 import { RUNE_DEFS } from '../data/mechanics';
-import { GraphicsQuality, Season, TimeOfDay } from '../types';
+import { CreepInstance, GraphicsQuality, HeroId, Season, TimeOfDay } from '../types';
 import { CreepRig, createCreepRig, updateCreepRig } from './CreepModels';
 import { GameEngine } from './GameEngine';
 import { HeroRig, createHeroRig, updateHeroRig } from './HeroModels';
@@ -141,6 +141,13 @@ export class Renderer3D {
   private seenEffectIds = new Set<number>();
   private modelRevision = 0;
 
+  // Close-up 3D model showcase state
+  private previewGroup: THREE.Group | null = null;
+  private previewModel: THREE.Object3D | null = null;
+  private previewMixer: THREE.AnimationMixer | null = null;
+  private previewKey: string | null = null;
+  private previewModelRevision = -1;
+
   // Landmarks & animated props
   private ancientCrystal!: THREE.Mesh;
   private ancientRing!: THREE.Mesh;
@@ -244,7 +251,138 @@ export class Renderer3D {
   public resetCamera(): void {
     this.camTarget.set(0.4, 0, 0.8);
     this.camDistance = 74;
+    this.camPitch = 0.89;
     this.camYaw = 0;
+  }
+
+  public startModelPreview(key: string): void {
+    if (this.previewGroup) {
+      this.scene.remove(this.previewGroup);
+    }
+
+    const group = new THREE.Group();
+    group.position.set(0, 0.5, 0);
+
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 3.0, 0.75, 8),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.4 })
+    );
+    ped.position.y = 0.375;
+    ped.receiveShadow = true;
+    group.add(ped);
+
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(2.7, 0.08, 10, 32),
+      new THREE.MeshStandardMaterial({
+        color: 0x22d3ee,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.4,
+        roughness: 0.2,
+      })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.78;
+    group.add(rim);
+
+    const keyLight = new THREE.PointLight(0xffffff, 24, 24);
+    keyLight.position.set(4, 6, 7);
+    const fillLight = new THREE.PointLight(0x38bdf8, 22, 24);
+    fillLight.position.set(-5, 4, -5);
+    group.add(keyLight, fillLight);
+
+    let modelObj: THREE.Object3D;
+    let mixer: THREE.AnimationMixer | undefined;
+    const custom = modelLibrary.cloneNormalized(key, 5.5);
+    if (custom) {
+      modelObj = custom.object;
+      mixer = custom.mixer;
+    } else if (key in HERO_MAP) {
+      const rig = createHeroRig(key as HeroId, this.modelRevision);
+      rig.root.scale.setScalar(2.1);
+      modelObj = rig.root;
+      mixer = rig.mixer;
+    } else {
+      const isBossSlot = key.includes('boss') || key === 'roshan';
+      const dummyCreep: CreepInstance = {
+        id: 0,
+        def: {
+          type: key,
+          name: key,
+          maxHp: 1000,
+          speed: 60,
+          armor: 5,
+          magicResist: 0.2,
+          bounty: 50,
+          radius: 14,
+          color: '#0e7490',
+          accentColor: '#38bdf8',
+          livesCost: 1,
+          isBoss: isBossSlot,
+        },
+        x: 0,
+        y: 0,
+        hp: 1000,
+        maxHp: 1000,
+        waypointIndex: 1,
+        distanceTraveled: 0,
+        dead: false,
+        reachedEnd: false,
+        stunTimer: 0,
+        slowTimer: 0,
+        slowFactor: 0,
+        poisonTimer: 0,
+        poisonDps: 0,
+        poisonSourceTowerId: null,
+        armorDebuffTimer: 0,
+        armorDebuffAmount: 0,
+        hitFlashTimer: 0,
+        isBoss: isBossSlot,
+        spellBlockCooldown: 0,
+        slamCooldown: 0,
+        bossSkillCooldown: 0,
+        bossSkillCooldown2: 0,
+        magicImmuneTimer: 0,
+        regenTimer: 0,
+        phaseTriggered: false,
+        phaseTriggered2: false,
+        enraged: false,
+        aegisReviveFlash: 0,
+      };
+      const rig = createCreepRig(dummyCreep, this.modelRevision);
+      rig.root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(rig.root);
+      const h = Math.max(0.5, box.max.y - box.min.y);
+      rig.root.scale.setScalar(5.0 / h);
+      modelObj = rig.root;
+      mixer = rig.mixer;
+    }
+
+    modelObj.position.y = 0.78;
+    group.add(modelObj);
+    this.scene.add(group);
+
+    this.previewGroup = group;
+    this.previewModel = modelObj;
+    this.previewMixer = mixer ?? null;
+    this.previewKey = key;
+    this.previewModelRevision = this.modelRevision;
+
+    this.camTarget.set(0, 3.3, 0);
+    this.camDistance = 13;
+    this.camPitch = 0.34;
+    this.camYaw = 0;
+  }
+
+  public stopModelPreview(): void {
+    if (this.previewGroup) {
+      this.scene.remove(this.previewGroup);
+      this.previewGroup = null;
+    }
+    this.previewModel = null;
+    this.previewMixer = null;
+    this.previewKey = null;
+    this.previewModelRevision = -1;
+    this.resetCamera();
   }
 
   public screenToGameCoords(clientX: number, clientY: number): { x: number; y: number } | null {
@@ -270,7 +408,7 @@ export class Renderer3D {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.camDistance = THREE.MathUtils.clamp(this.camDistance + e.deltaY * 0.032, 22, 105);
+        this.camDistance = THREE.MathUtils.clamp(this.camDistance + e.deltaY * 0.032, 10, 105);
       },
       { passive: false }
     );
@@ -1145,6 +1283,18 @@ export class Renderer3D {
     this.syncProjectiles(engine);
     this.syncRunes(engine, time);
     this.syncEffects(engine);
+
+    if (this.previewGroup && this.previewKey) {
+      if (this.previewModelRevision !== this.modelRevision) {
+        this.startModelPreview(this.previewKey);
+      }
+      if (this.previewModel) {
+        this.previewModel.rotation.y += dt * 0.55;
+      }
+      if (this.previewMixer) {
+        this.previewMixer.update(dt);
+      }
+    }
 
     this.updateCameraTransform(dt);
     if (this.quality === 'high') {

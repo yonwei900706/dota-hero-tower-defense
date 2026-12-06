@@ -88,6 +88,12 @@ export class HUDController {
   private overlayDesc = document.getElementById('overlay-desc')!;
   private overlayStats = document.getElementById('overlay-stats')!;
   private btnOverlayAction = document.getElementById('btn-overlay-action') as HTMLButtonElement;
+  private btnView3dBoss = document.getElementById('btn-view-3d-boss') as HTMLButtonElement;
+  private btnPreviewModel = document.getElementById('btn-preview-model') as HTMLButtonElement;
+  private btnExitPreview = document.getElementById('btn-exit-preview') as HTMLButtonElement;
+  private onPreviewModel: (key: string) => void;
+  private onExitPreview: () => void;
+  private previewingModel = false;
 
   private shopButtons = new Map<string, HTMLButtonElement>();
   private itemButtons = new Map<ItemId, HTMLButtonElement>();
@@ -95,11 +101,15 @@ export class HUDController {
   constructor(
     engine: GameEngine,
     getQuality: () => GraphicsQuality,
-    onToggleQuality: () => GraphicsQuality
+    onToggleQuality: () => GraphicsQuality,
+    onPreviewModel: (key: string) => void,
+    onExitPreview: () => void
   ) {
     this.engine = engine;
     this.getQuality = getQuality;
     this.onToggleQuality = onToggleQuality;
+    this.onPreviewModel = onPreviewModel;
+    this.onExitPreview = onExitPreview;
     this.buildShop();
     this.buildSecretShop();
     this.buildModelSlots();
@@ -126,6 +136,7 @@ export class HUDController {
     }
     this.modelSlotSelect.appendChild(heroesGroup);
     this.modelSlotSelect.appendChild(bossGroup);
+    this.modelSlotSelect.value = 'terrorblade_boss';
     this.renderModelStatusList();
   }
 
@@ -227,6 +238,26 @@ export class HUDController {
       modelLibrary.clearModel(this.modelSlotSelect.value);
       this.renderModelStatusList();
     });
+    this.btnPreviewModel.addEventListener('click', () => {
+      this.previewingModel = true;
+      this.modelsModal.classList.add('hidden');
+      this.btnExitPreview.classList.remove('hidden');
+      this.onPreviewModel(this.modelSlotSelect.value);
+      this.sync();
+    });
+    this.btnView3dBoss.addEventListener('click', () => {
+      this.previewingModel = true;
+      this.modelSlotSelect.value = 'terrorblade_boss';
+      this.btnExitPreview.classList.remove('hidden');
+      this.onPreviewModel('terrorblade_boss');
+      this.sync();
+    });
+    this.btnExitPreview.addEventListener('click', () => {
+      this.previewingModel = false;
+      this.btnExitPreview.classList.add('hidden');
+      this.onExitPreview();
+      this.sync();
+    });
 
     this.modePicker.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -256,6 +287,11 @@ export class HUDController {
     });
 
     this.btnOverlayAction.addEventListener('click', () => {
+      if (this.previewingModel) {
+        this.previewingModel = false;
+        this.btnExitPreview.classList.add('hidden');
+        this.onExitPreview();
+      }
       this.engine.reset(true);
     });
 
@@ -585,7 +621,9 @@ export class HUDController {
     }
 
     // Overlays
-    if (snap.phase === 'title') {
+    if (this.previewingModel) {
+      this.overlay.classList.add('hidden');
+    } else if (snap.phase === 'title') {
       this.overlay.classList.remove('hidden');
       this.modePicker.classList.remove('hidden');
       this.difficultyPicker.classList.remove('hidden');

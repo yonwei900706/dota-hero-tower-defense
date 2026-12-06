@@ -14,7 +14,9 @@ const renderer = new Renderer3D(wrapper, overlayCanvas);
 hud = new HUDController(
   engine,
   () => renderer.quality,
-  () => renderer.toggleQuality()
+  () => renderer.toggleQuality(),
+  (key) => renderer.startModelPreview(key),
+  () => renderer.stopModelPreview()
 );
 
 const glCanvas = renderer.domElement;

@@ -121,7 +121,7 @@ export function createHeroRig(heroId: HeroId, modelRevision = 0): HeroRig {
   let mixer: THREE.AnimationMixer | undefined;
   let isCustomModel = false;
 
-  const custom = modelLibrary.cloneNormalized(heroId, 2.25);
+  const custom = modelLibrary.cloneNormalized(heroId, 2.9);
   if (custom) {
     body.add(custom.object);
     mixer = custom.mixer;

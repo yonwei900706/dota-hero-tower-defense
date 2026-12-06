@@ -63,9 +63,9 @@ export function createCreepRig(creep: CreepInstance, modelRevision = 0): CreepRi
   const modelKey = type === 'terrorblade_illusion' ? 'terrorblade_boss' : type;
   const customTargetHeight =
     type === 'terrorblade_boss'
-      ? 3.8
+      ? 4.8
       : type === 'terrorblade_illusion'
-      ? 2.6
+      ? 3.2
       : creep.isBoss
       ? 3.2
       : 1.5;

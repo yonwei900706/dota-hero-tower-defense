@@ -1,14 +1,17 @@
 {
   "models": {
+    "zeus": {
+      "url": "/models/heroes/zeus.glb"
+    },
     "terrorblade_boss": {
       "url": "/models/terrorblade/demon_econ.fbx",
       "colorMap": "/models/terrorblade/color.png",
       "normalMap": "/models/terrorblade/normal.png",
       "roughnessMap": "/models/terrorblade/specular.png",
-      "emissiveColor": "#0ea5e9",
-      "emissiveIntensity": 0.1,
-      "metalness": 0.45,
-      "roughness": 0.48
+      "emissiveColor": "#22d3ee",
+      "emissiveIntensity": 0.25,
+      "metalness": 0.3,
+      "roughness": 0.45
     }
   }
 }
