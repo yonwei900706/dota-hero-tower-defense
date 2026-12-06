@@ -2,7 +2,7 @@ import { HERO_MAP } from '../data/heroes';
 import { ITEM_MAP } from '../data/items';
 import { INITIAL_BUILD_PADS, PAD_RADIUS, PATH_WAYPOINTS } from '../data/map';
 import { HERO_TALENTS, RELIC_DEFS, RELIC_MAP, RIVER_RUNE_SPOTS, RUNE_DEFS } from '../data/mechanics';
-import { WAVES } from '../data/waves';
+import { WAVES, getWaveDefinition } from '../data/waves';
 import {
   ActiveRune,
   ActiveRuneBuff,
@@ -13,6 +13,7 @@ import {
   DamageType,
   Difficulty,
   FloatingText,
+  GameMode,
   GamePhase,
   GameSnapshot,
   HeroId,
@@ -48,12 +49,15 @@ const ROSHAN_SPELL_BLOCK_CD = 6.0;
 const GLYPH_COOLDOWN = 60;
 const GLYPH_DURATION = 5;
 const SUNSTRIKE_COOLDOWN = 35;
+const BEST_ENDLESS_KEY = 'dota_td_best_endless_wave';
 
 const SEASON_ORDER: Season[] = ['spring', 'summer', 'autumn', 'winter'];
 
 export class GameEngine {
   public phase: GamePhase = 'title';
+  public mode: GameMode = 'campaign';
   public difficulty: Difficulty = 'hard';
+  public bestEndlessWave = 0;
   public seasonOverride: Season | null = null;
   public timeOfDayOverride: TimeOfDay | null = null;
   public gold = STARTING_GOLD;
@@ -104,7 +108,26 @@ export class GameEngine {
 
   constructor(onStateChange: () => void) {
     this.onStateChange = onStateChange;
+    try {
+      const saved = localStorage.getItem(BEST_ENDLESS_KEY);
+      if (saved) this.bestEndlessWave = Math.max(0, Number(saved) || 0);
+    } catch {
+      // Ignore storage failures
+    }
     this.reset(false);
+  }
+
+  public setMode(mode: GameMode): void {
+    this.mode = mode;
+    this.onStateChange();
+  }
+
+  public relicCount(id: RelicId): number {
+    let count = 0;
+    for (const r of this.ownedRelics) {
+      if (r === id) count++;
+    }
+    return count;
   }
 
   public setDifficulty(diff: Difficulty): void {
@@ -118,10 +141,8 @@ export class GameEngine {
 
   public getActiveSeason(): Season {
     if (this.seasonOverride) return this.seasonOverride;
-    if (this.waveIndex <= 10) return 'spring';
-    if (this.waveIndex <= 20) return 'summer';
-    if (this.waveIndex <= 30) return 'autumn';
-    return 'winter';
+    if (this.waveIndex <= 0) return 'spring';
+    return SEASON_ORDER[Math.floor((this.waveIndex - 1) / 10) % SEASON_ORDER.length];
   }
 
   public cycleSeasonPreview(): void {
@@ -249,6 +270,22 @@ export class GameEngine {
         statusText = '❄️ 18 ARMOR • 55% MAGIC RESIST';
       } else if (bossCreep.bossKind === 'obsidian_boss') {
         statusText = '💎 65% MAGIC RESIST COLOSSUS';
+      } else if (bossCreep.bossKind === 'pudge_boss') {
+        statusText = '🪝 MEAT HOOK & ROT AURA';
+      } else if (bossCreep.bossKind === 'medusa_boss') {
+        statusText = '🛡️ 38% MANA SHIELD • STONE GAZE';
+      } else if (bossCreep.bossKind === 'void_boss') {
+        statusText = '⏳ CHRONOSPHERE READY';
+      } else if (bossCreep.bossKind === 'terrorblade_boss') {
+        statusText = bossCreep.enraged ? '😈 METAMORPHOSIS ACTIVE!' : '😈 CONJURE IMAGE & SUNDER';
+      } else if (bossCreep.bossKind === 'pa_boss') {
+        statusText = '🌫️ 35% BLUR EVASION • BLINK';
+      } else if (bossCreep.bossKind === 'juggernaut_boss') {
+        statusText = bossCreep.magicImmuneTimer > 0 ? '🌀 BLADE FURY (MAGIC IMMUNE!)' : '⚔️ BLADE FURY & HEALING WARD';
+      } else if (bossCreep.bossKind === 'techies_boss') {
+        statusText = bossCreep.enraged ? '💥 BLAST OFF SURGE!' : '💣 PROXIMITY MINES';
+      } else if (bossCreep.bossKind === 'invoker_boss') {
+        statusText = '⚡ QUAS • WEX • EXORT (EMP & METEOR)';
       }
 
       bossSnap = {
@@ -264,6 +301,7 @@ export class GameEngine {
 
     return {
       phase: this.phase,
+      mode: this.mode,
       difficulty: this.difficulty,
       season: this.getActiveSeason(),
       timeOfDay: this.getActiveTimeOfDay(),
@@ -271,7 +309,8 @@ export class GameEngine {
       lives: this.lives,
       maxLives: this.maxLives,
       waveIndex: this.waveIndex,
-      totalWaves: WAVES.length,
+      totalWaves: this.mode === 'endless' ? null : WAVES.length,
+      bestEndlessWave: this.bestEndlessWave,
       waveActive: this.waveActive,
       autoWave: this.autoWave,
       paused: this.paused,
@@ -322,8 +361,8 @@ export class GameEngine {
 
   public activateGlyph(): void {
     if (this.phase !== 'playing' || this.glyphCooldown > 0) return;
-    const hasArcaneRing = this.ownedRelics.includes('arcane_ring');
-    this.glyphCooldown = hasArcaneRing ? Math.round(GLYPH_COOLDOWN * 0.8) : GLYPH_COOLDOWN;
+    const arcaneCd = Math.pow(0.85, this.relicCount('arcane_ring'));
+    this.glyphCooldown = Math.round(GLYPH_COOLDOWN * arcaneCd);
     this.glyphActiveTimer = GLYPH_DURATION;
     sound.playUpgrade(true);
     const end = PATH_WAYPOINTS[PATH_WAYPOINTS.length - 1];
@@ -352,8 +391,8 @@ export class GameEngine {
 
   private castSunstrikeAt(x: number, y: number): void {
     this.sunstrikeTargeting = false;
-    const hasArcaneRing = this.ownedRelics.includes('arcane_ring');
-    this.sunstrikeCooldown = hasArcaneRing ? Math.round(SUNSTRIKE_COOLDOWN * 0.8) : SUNSTRIKE_COOLDOWN;
+    const arcaneCd = Math.pow(0.85, this.relicCount('arcane_ring'));
+    this.sunstrikeCooldown = Math.round(SUNSTRIKE_COOLDOWN * arcaneCd);
     const radius = 120;
     const pureDamage = 480 + this.waveIndex * 90;
 
@@ -474,6 +513,8 @@ export class GameEngine {
       attackAnimTimer: 0,
       buffTimer: 0,
       slowedByRoshanTimer: 0,
+      disabledTimer: 0,
+      disabledLabel: '',
       auraBoosted: false,
       precisionBoosted: false,
     };
@@ -689,10 +730,10 @@ export class GameEngine {
   public startNextWave(): void {
     if (this.phase !== 'playing') return;
     if (this.waveActive || this.pendingRelicChoices) return;
-    if (this.waveIndex >= WAVES.length) return;
+    if (this.mode === 'campaign' && this.waveIndex >= WAVES.length) return;
 
-    const waveDef = WAVES[this.waveIndex];
     this.waveIndex += 1;
+    const waveDef = getWaveDefinition(this.waveIndex, this.mode);
     this.waveActive = true;
     this.autoWaveTimer = 0;
 
@@ -707,10 +748,10 @@ export class GameEngine {
     }
 
     // Auto-clear manual season preview when crossing into a new 10-wave season
-    if (this.waveIndex === 11 || this.waveIndex === 21 || this.waveIndex === 31) {
+    if (this.waveIndex > 1 && (this.waveIndex - 1) % 10 === 0) {
       this.seasonOverride = null;
       const seasonLabels: Record<Season, string> = {
-        spring: '🌸 SPRING',
+        spring: '🌸 SPRING BEGINS!',
         summer: '☀️ SUMMER BEGINS!',
         autumn: '🍂 AUTUMN BEGINS!',
         winter: '❄️ WINTER HAS ARRIVED!',
@@ -728,11 +769,13 @@ export class GameEngine {
     if (waveDef.isBossWave) {
       sound.playRoshanRoar();
       const label =
-        waveDef.waveNumber === 40
+        this.mode === 'endless' && waveDef.waveNumber % 10 === 0
+          ? `SUPER BOSS: ${waveDef.title}`
+          : waveDef.waveNumber === 40
           ? 'ROSHAN HAS AWAKENED!'
           : `BOSS WAVE ${waveDef.waveNumber}!`;
       this.spawnFloatingText(
-        PATH_WAYPOINTS[0].x + 170,
+        PATH_WAYPOINTS[0].x + 210,
         PATH_WAYPOINTS[0].y + 10,
         label,
         '#f97316',
@@ -825,7 +868,8 @@ export class GameEngine {
     }
 
     // Auto-wave countdown
-    if (this.autoWave && !this.waveActive && this.waveIndex > 0 && this.waveIndex < WAVES.length) {
+    const canAdvanceWave = this.mode === 'endless' || this.waveIndex < WAVES.length;
+    if (this.autoWave && !this.waveActive && this.waveIndex > 0 && canAdvanceWave) {
       this.autoWaveTimer += dt;
       if (this.autoWaveTimer >= 2.2) {
         this.startNextWave();
@@ -892,6 +936,12 @@ export class GameEngine {
       bossKind: def.bossKind,
       spellBlockCooldown: 0,
       slamCooldown: ROSHAN_SLAM_COOLDOWN * 0.7,
+      bossSkillCooldown: 4.5,
+      bossSkillCooldown2: 6.5,
+      magicImmuneTimer: 0,
+      regenTimer: 0,
+      phaseTriggered: false,
+      phaseTriggered2: false,
       enraged: false,
       aegisReviveFlash: 0,
     };
@@ -904,13 +954,19 @@ export class GameEngine {
   private updateCreeps(dt: number): void {
     let bossChanged = false;
     const hasPlagueSynergy = this.getActiveSynergies().includes('plague_frost');
-    const hasSkadiRelic = this.ownedRelics.includes('skadi_aura');
+    const skadiSlow = Math.min(0.42, 0.14 * this.relicCount('skadi_aura'));
+    const pendingSpawns: CreepInstance[] = [];
 
     for (const creep of this.creeps) {
       if (creep.dead || creep.reachedEnd) continue;
 
       if (creep.hitFlashTimer > 0) creep.hitFlashTimer -= dt;
       if (creep.aegisReviveFlash > 0) creep.aegisReviveFlash -= dt;
+      if (creep.magicImmuneTimer > 0) creep.magicImmuneTimer -= dt;
+      if (creep.regenTimer > 0) {
+        creep.regenTimer -= dt;
+        creep.hp = Math.min(creep.maxHp, creep.hp + creep.maxHp * 0.028 * dt);
+      }
 
       // Armor debuff decay (Desolator)
       if (creep.armorDebuffTimer > 0) {
@@ -921,7 +977,7 @@ export class GameEngine {
       // Poison DoT (+35% if slowed with Plague & Frost synergy)
       if (creep.poisonTimer > 0) {
         creep.poisonTimer -= dt;
-        const poisonMult = hasPlagueSynergy && (creep.slowTimer > 0 || hasSkadiRelic) ? 1.35 : 1.0;
+        const poisonMult = hasPlagueSynergy && (creep.slowTimer > 0 || skadiSlow > 0) ? 1.35 : 1.0;
         const dmg = creep.poisonDps * poisonMult * dt;
         this.applyDamage(creep, dmg, 'magical', creep.poisonSourceTowerId, false);
         if (creep.dead) continue;
@@ -936,16 +992,7 @@ export class GameEngine {
       // Boss mechanics
       if (creep.isBoss) {
         bossChanged = true;
-        if (creep.bossKind === 'roshan') {
-          if (creep.spellBlockCooldown > 0) {
-            creep.spellBlockCooldown = Math.max(0, creep.spellBlockCooldown - dt);
-          }
-          creep.slamCooldown -= dt;
-          if (creep.slamCooldown <= 0 && creep.stunTimer <= 0) {
-            creep.slamCooldown = creep.enraged ? ROSHAN_SLAM_COOLDOWN * 0.75 : ROSHAN_SLAM_COOLDOWN;
-            this.triggerRoshanSlam(creep);
-          }
-        }
+        this.updateBossAbilities(creep, dt, pendingSpawns);
       }
 
       // Stun check
@@ -957,34 +1004,15 @@ export class GameEngine {
       // Movement along waypoints
       let moveSpeed = creep.def.speed;
       if (creep.enraged) {
-        moveSpeed *= creep.bossKind === 'centaur_boss' ? 1.45 : 1.32;
+        moveSpeed *= creep.bossKind === 'centaur_boss' || creep.bossKind === 'techies_boss' ? 1.45 : 1.32;
       }
-      const baseSlow = Math.max(creep.slowFactor, hasSkadiRelic ? 0.14 : 0);
+      const baseSlow = Math.max(creep.slowFactor, skadiSlow);
       if (baseSlow > 0) {
         const effectiveSlow = creep.isBoss ? baseSlow * 0.55 : baseSlow;
         moveSpeed *= Math.max(0.28, 1 - effectiveSlow);
       }
 
-      let remainingMove = moveSpeed * dt;
-      while (remainingMove > 0 && creep.waypointIndex < PATH_WAYPOINTS.length) {
-        const target = PATH_WAYPOINTS[creep.waypointIndex];
-        const dx = target.x - creep.x;
-        const dy = target.y - creep.y;
-        const dist = Math.hypot(dx, dy);
-
-        if (dist <= remainingMove) {
-          creep.x = target.x;
-          creep.y = target.y;
-          creep.distanceTraveled += dist;
-          remainingMove -= dist;
-          creep.waypointIndex += 1;
-        } else {
-          creep.x += (dx / dist) * remainingMove;
-          creep.y += (dy / dist) * remainingMove;
-          creep.distanceTraveled += remainingMove;
-          remainingMove = 0;
-        }
-      }
+      this.advanceCreepAlongPath(creep, moveSpeed * dt);
 
       // Reached Radiant Ancient
       if (creep.waypointIndex >= PATH_WAYPOINTS.length) {
@@ -1019,10 +1047,379 @@ export class GameEngine {
       }
     }
 
+    if (pendingSpawns.length > 0) {
+      this.creeps.push(...pendingSpawns);
+    }
+
     this.creeps = this.creeps.filter((c) => !c.dead && !c.reachedEnd);
 
     if (bossChanged) {
       this.onStateChange();
+    }
+  }
+
+  private advanceCreepAlongPath(creep: CreepInstance, distance: number): void {
+    let remainingMove = distance;
+    while (remainingMove > 0 && creep.waypointIndex < PATH_WAYPOINTS.length) {
+      const target = PATH_WAYPOINTS[creep.waypointIndex];
+      const dx = target.x - creep.x;
+      const dy = target.y - creep.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= remainingMove) {
+        creep.x = target.x;
+        creep.y = target.y;
+        creep.distanceTraveled += dist;
+        remainingMove -= dist;
+        creep.waypointIndex += 1;
+      } else {
+        creep.x += (dx / dist) * remainingMove;
+        creep.y += (dy / dist) * remainingMove;
+        creep.distanceTraveled += remainingMove;
+        remainingMove = 0;
+      }
+    }
+  }
+
+  private findNearestTower(x: number, y: number, maxRange: number): TowerInstance | null {
+    let best: TowerInstance | null = null;
+    let bestD = maxRange;
+    for (const t of this.towers) {
+      if (t.disabledTimer > 0) continue;
+      const d = Math.hypot(t.x - x, t.y - y);
+      if (d <= bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  private updateBossAbilities(
+    creep: CreepInstance,
+    dt: number,
+    pendingSpawns: CreepInstance[]
+  ): void {
+    const kind = creep.bossKind;
+    if (kind === 'roshan') {
+      if (creep.spellBlockCooldown > 0) {
+        creep.spellBlockCooldown = Math.max(0, creep.spellBlockCooldown - dt);
+      }
+      creep.slamCooldown -= dt;
+      if (creep.slamCooldown <= 0 && creep.stunTimer <= 0) {
+        creep.slamCooldown = creep.enraged ? ROSHAN_SLAM_COOLDOWN * 0.75 : ROSHAN_SLAM_COOLDOWN;
+        this.triggerRoshanSlam(creep);
+      }
+      return;
+    }
+
+    if (creep.stunTimer > 0) return;
+
+    creep.bossSkillCooldown -= dt;
+    creep.bossSkillCooldown2 -= dt;
+
+    if (kind === 'pudge_boss') {
+      // Passive Rot slows nearby towers
+      for (const t of this.towers) {
+        if (Math.hypot(t.x - creep.x, t.y - creep.y) <= 155) {
+          t.slowedByRoshanTimer = Math.max(t.slowedByRoshanTimer, 0.35);
+        }
+      }
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 6.5;
+        const target = this.findNearestTower(creep.x, creep.y, 265);
+        if (target) {
+          target.disabledTimer = 3.0;
+          target.disabledLabel = 'HOOKED!';
+          sound.playCleave();
+          this.addEffect({
+            kind: 'hook_chain',
+            x: creep.x,
+            y: creep.y,
+            targetX: target.x,
+            targetY: target.y,
+            radius: 6,
+            maxRadius: 10,
+            color: '#94a3b8',
+            duration: 0.45,
+          });
+          this.spawnFloatingText(creep.x, creep.y - 34, 'FRESH MEAT!', '#84cc16', true);
+        }
+      }
+    } else if (kind === 'medusa_boss') {
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 7.5;
+        sound.playFrost();
+        this.addEffect({
+          kind: 'stone_gaze',
+          x: creep.x,
+          y: creep.y,
+          radius: 18,
+          maxRadius: 205,
+          color: '#2dd4bf',
+          duration: 0.65,
+        });
+        for (const t of this.towers) {
+          if (Math.hypot(t.x - creep.x, t.y - creep.y) <= 205) {
+            t.disabledTimer = Math.max(t.disabledTimer, 2.5);
+            t.disabledLabel = 'PETRIFIED!';
+          }
+        }
+        this.spawnFloatingText(creep.x, creep.y - 36, 'STONE GAZE!', '#5eead4', true);
+      }
+    } else if (kind === 'void_boss') {
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 8.0;
+        sound.playEchoSlam();
+        this.addEffect({
+          kind: 'chronosphere',
+          x: creep.x,
+          y: creep.y,
+          radius: 195,
+          maxRadius: 195,
+          color: '#a855f7',
+          duration: 3.2,
+        });
+        for (const t of this.towers) {
+          if (Math.hypot(t.x - creep.x, t.y - creep.y) <= 195) {
+            t.disabledTimer = Math.max(t.disabledTimer, 3.2);
+            t.disabledLabel = 'CHRONO!';
+          }
+        }
+        this.spawnFloatingText(creep.x, creep.y - 36, 'CHRONOSPHERE!', '#c084fc', true);
+      }
+      if (!creep.phaseTriggered && creep.hp <= creep.maxHp * 0.5) {
+        creep.phaseTriggered = true;
+        const heal = Math.round(creep.maxHp * 0.14);
+        creep.hp = Math.min(creep.maxHp, creep.hp + heal);
+        this.advanceCreepAlongPath(creep, 85);
+        this.addEffect({
+          kind: 'ring',
+          x: creep.x,
+          y: creep.y,
+          radius: 14,
+          maxRadius: 90,
+          color: '#c084fc',
+          duration: 0.5,
+        });
+        this.spawnFloatingText(creep.x, creep.y - 40, `TIME WALK! +${heal.toLocaleString()}`, '#c084fc', true);
+      }
+    } else if (kind === 'terrorblade_boss') {
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 9.0;
+        sound.playPlace();
+        const illHp = Math.round(creep.maxHp * 0.16);
+        for (let i = 0; i < 2; i++) {
+          pendingSpawns.push({
+            id: this.nextId++,
+            def: {
+              type: 'terrorblade_illusion',
+              name: 'TB Illusion',
+              maxHp: illHp,
+              speed: creep.def.speed + 8,
+              armor: 4,
+              magicResist: 0.25,
+              bounty: 35,
+              radius: 18,
+              color: '#22d3ee',
+              accentColor: '#38bdf8',
+              livesCost: 1,
+            },
+            x: creep.x + (i === 0 ? -12 : 12),
+            y: creep.y + (i === 0 ? -10 : 10),
+            hp: illHp,
+            maxHp: illHp,
+            waypointIndex: creep.waypointIndex,
+            distanceTraveled: creep.distanceTraveled,
+            dead: false,
+            reachedEnd: false,
+            stunTimer: 0,
+            slowTimer: 0,
+            slowFactor: 0,
+            poisonTimer: 0,
+            poisonDps: 0,
+            poisonSourceTowerId: null,
+            armorDebuffTimer: 0,
+            armorDebuffAmount: 0,
+            hitFlashTimer: 0,
+            isBoss: false,
+            spellBlockCooldown: 0,
+            slamCooldown: 0,
+            bossSkillCooldown: 0,
+            bossSkillCooldown2: 0,
+            magicImmuneTimer: 0,
+            regenTimer: 0,
+            phaseTriggered: false,
+            phaseTriggered2: false,
+            enraged: false,
+            aegisReviveFlash: 0,
+          });
+        }
+        this.spawnFloatingText(creep.x, creep.y - 36, 'CONJURE IMAGE!', '#38bdf8', true);
+      }
+      if (!creep.phaseTriggered && creep.hp <= creep.maxHp * 0.6) {
+        creep.phaseTriggered = true;
+        creep.enraged = true;
+        sound.playRoshanRoar();
+        this.addEffect({
+          kind: 'aegis_roar',
+          x: creep.x,
+          y: creep.y,
+          radius: 18,
+          maxRadius: 120,
+          color: '#38bdf8',
+          duration: 0.65,
+        });
+        this.spawnFloatingText(creep.x, creep.y - 40, 'METAMORPHOSIS!', '#38bdf8', true);
+      }
+      if (!creep.phaseTriggered2 && creep.hp <= creep.maxHp * 0.25) {
+        creep.phaseTriggered2 = true;
+        const heal = Math.round(creep.maxHp * 0.15);
+        creep.hp = Math.min(creep.maxHp, creep.hp + heal);
+        const nearTower = this.findNearestTower(creep.x, creep.y, 400);
+        if (nearTower) {
+          this.addEffect({
+            kind: 'beam',
+            x: nearTower.x,
+            y: nearTower.y,
+            targetX: creep.x,
+            targetY: creep.y,
+            radius: 6,
+            maxRadius: 10,
+            color: '#ef4444',
+            duration: 0.45,
+          });
+        }
+        this.spawnFloatingText(creep.x, creep.y - 44, `SUNDER! +${heal.toLocaleString()} HP`, '#ef4444', true);
+      }
+    } else if (kind === 'pa_boss') {
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 7.0;
+        sound.playCleave();
+        this.advanceCreepAlongPath(creep, 115);
+        this.burstEvents.push({ kind: 'crit', x: creep.x, y: creep.y, color: '#2dd4bf', count: 14 });
+        this.addEffect({
+          kind: 'ring',
+          x: creep.x,
+          y: creep.y,
+          radius: 14,
+          maxRadius: 85,
+          color: '#2dd4bf',
+          duration: 0.45,
+        });
+        this.spawnFloatingText(creep.x, creep.y - 36, 'PHANTOM STRIKE!', '#2dd4bf', true);
+      }
+    } else if (kind === 'juggernaut_boss') {
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 7.5;
+        creep.magicImmuneTimer = 3.2;
+        sound.playCleave();
+        this.addEffect({
+          kind: 'blade_fury',
+          x: creep.x,
+          y: creep.y,
+          radius: 90,
+          maxRadius: 90,
+          color: '#f97316',
+          duration: 3.2,
+        });
+        this.spawnFloatingText(creep.x, creep.y - 36, 'BLADE FURY! (MAGIC IMMUNE)', '#fb923c', true);
+      }
+      if (!creep.phaseTriggered && creep.hp <= creep.maxHp * 0.45) {
+        creep.phaseTriggered = true;
+        creep.regenTimer = 5.0;
+        sound.playUpgrade(true);
+        this.addEffect({
+          kind: 'ring',
+          x: creep.x,
+          y: creep.y,
+          radius: 14,
+          maxRadius: 95,
+          color: '#4ade80',
+          duration: 0.6,
+        });
+        this.spawnFloatingText(creep.x, creep.y - 40, 'HEALING WARD!', '#4ade80', true);
+      }
+    } else if (kind === 'techies_boss') {
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 6.0;
+        const target = this.findNearestTower(creep.x, creep.y, 255);
+        if (target) {
+          target.disabledTimer = Math.max(target.disabledTimer, 3.0);
+          target.disabledLabel = 'MINED!';
+          sound.playEchoSlam();
+          this.burstEvents.push({ kind: 'fire', x: target.x, y: target.y, color: '#ef4444', count: 16 });
+          this.addEffect({
+            kind: 'techies_mine',
+            x: target.x,
+            y: target.y,
+            radius: 16,
+            maxRadius: 85,
+            color: '#ef4444',
+            duration: 0.55,
+          });
+          this.spawnFloatingText(target.x, target.y - 32, 'PROXIMITY MINE!', '#ef4444', true);
+        }
+      }
+      if (!creep.phaseTriggered && creep.hp <= creep.maxHp * 0.35) {
+        creep.phaseTriggered = true;
+        creep.enraged = true;
+        sound.playRoshanRoar();
+        this.burstEvents.push({ kind: 'fire', x: creep.x, y: creep.y, color: '#f97316', count: 22 });
+        this.addEffect({
+          kind: 'explosion',
+          x: creep.x,
+          y: creep.y,
+          radius: 18,
+          maxRadius: 120,
+          color: '#f97316',
+          duration: 0.65,
+        });
+        this.spawnFloatingText(creep.x, creep.y - 40, 'BLAST OFF!', '#fde047', true);
+      }
+    } else if (kind === 'invoker_boss') {
+      if (creep.bossSkillCooldown <= 0) {
+        creep.bossSkillCooldown = 8.0;
+        sound.playLaguna();
+        this.addEffect({
+          kind: 'emp_dome',
+          x: creep.x,
+          y: creep.y,
+          radius: 225,
+          maxRadius: 225,
+          color: '#c084fc',
+          duration: 0.75,
+        });
+        for (const t of this.towers) {
+          if (Math.hypot(t.x - creep.x, t.y - creep.y) <= 225) {
+            t.mana *= 0.35;
+          }
+        }
+        this.spawnFloatingText(creep.x, creep.y - 36, 'EMP! MANA DRAINED', '#c084fc', true);
+      }
+      if (creep.bossSkillCooldown2 <= 0) {
+        creep.bossSkillCooldown2 = 9.5;
+        const target = this.findNearestTower(creep.x, creep.y, 320);
+        if (target) {
+          sound.playRoshanRoar();
+          this.burstEvents.push({ kind: 'fire', x: target.x, y: target.y, color: '#f97316', count: 22 });
+          this.addEffect({
+            kind: 'chaos_meteor',
+            x: target.x,
+            y: target.y,
+            radius: 16,
+            maxRadius: 145,
+            color: '#f97316',
+            duration: 0.75,
+          });
+          for (const t of this.towers) {
+            if (Math.hypot(t.x - target.x, t.y - target.y) <= 145) {
+              t.slowedByRoshanTimer = Math.max(t.slowedByRoshanTimer, 3.5);
+            }
+          }
+          this.spawnFloatingText(target.x, target.y - 34, 'CHAOS METEOR!', '#f97316', true);
+        }
+      }
     }
   }
 
@@ -1057,7 +1454,7 @@ export class GameEngine {
     const hasMarksman = synergies.includes('marksman');
     const hasArcaneRune = this.hasRuneBuff('arcane');
     const hasHasteRune = this.hasRuneBuff('haste');
-    const hasArcaneRing = this.ownedRelics.includes('arcane_ring');
+    const arcaneRingMult = 1 + 0.25 * this.relicCount('arcane_ring');
 
     for (const tower of this.towers) {
       const def = HERO_MAP[tower.heroId];
@@ -1066,11 +1463,16 @@ export class GameEngine {
       if (tower.attackAnimTimer > 0) tower.attackAnimTimer -= dt;
       if (tower.buffTimer > 0) tower.buffTimer -= dt;
       if (tower.slowedByRoshanTimer > 0) tower.slowedByRoshanTimer -= dt;
+      if (tower.disabledTimer > 0) {
+        tower.disabledTimer -= dt;
+        if (tower.disabledTimer <= 0) tower.disabledLabel = '';
+        continue;
+      }
 
       // Crystal Maiden Arcane Aura + Octarine Core + Elemental Synergy + Arcane Ring + Arcane Rune
       let manaMultiplier = tower.items.includes('octarine_core') ? 1.55 : 1.0;
       if (hasElemental) manaMultiplier *= 1.2;
-      if (hasArcaneRing) manaMultiplier *= 1.25;
+      manaMultiplier *= arcaneRingMult;
       if (hasArcaneRune) manaMultiplier *= 2.0;
 
       tower.auraBoosted = false;
@@ -1174,7 +1576,7 @@ export class GameEngine {
     const hasDeso = tower.items.includes('desolator');
     const hasMjollnir = tower.items.includes('mjollnir');
     const hasRapier = tower.items.includes('divine_rapier');
-    const hasPaladin = this.ownedRelics.includes('paladin_sword');
+    const paladinMult = 1 + 0.2 * this.relicCount('paladin_sword');
     const hasDDRune = this.hasRuneBuff('double_damage');
 
     const critChance =
@@ -1184,17 +1586,17 @@ export class GameEngine {
         : 0);
     const isCrit = critChance > 0 && Math.random() < critChance;
 
-    let dmgMult = precisionMult * (isCrit ? 2.2 : 1.0);
+    let dmgMult = precisionMult * paladinMult * (isCrit ? 2.2 : 1.0);
     if (hasRapier) dmgMult *= 2.5;
-    if (hasPaladin) dmgMult *= 1.2;
     if (hasDDRune) dmgMult *= 2.0;
     if (tower.heroId === 'drow_ranger' && tower.talent === 'left') dmgMult *= 1.3;
     if (def.damageType === 'magical' && synergies.includes('elemental')) dmgMult *= 1.25;
 
     const baseDmg = stats.damage * dmgMult;
+    const mjollnirRelicChance = Math.min(0.45, 0.15 * this.relicCount('mjollnir_blessing'));
     const procMjollnir =
       (hasMjollnir && Math.random() < 0.25) ||
-      (this.ownedRelics.includes('mjollnir_blessing') && Math.random() < 0.15);
+      (mjollnirRelicChance > 0 && Math.random() < mjollnirRelicChance);
 
     if (tower.heroId === 'sniper') {
       const headshotChance = tower.talent === 'right' ? 0.55 : 0.35;
@@ -1447,8 +1849,7 @@ export class GameEngine {
     const isAghs = tower.level === 4;
     const hasDeso = tower.items.includes('desolator');
     const synergies = this.getActiveSynergies();
-    let globalMult = 1.0;
-    if (this.ownedRelics.includes('paladin_sword')) globalMult *= 1.2;
+    let globalMult = 1 + 0.2 * this.relicCount('paladin_sword');
     if (this.hasRuneBuff('double_damage')) globalMult *= 2.0;
     const spellMult = globalMult * (synergies.includes('elemental') ? 1.25 : 1.0);
 
@@ -1462,6 +1863,17 @@ export class GameEngine {
         }
       }
       sound.playAssassinate();
+      this.addEffect({
+        kind: 'sniper_laser',
+        x: tower.x,
+        y: tower.y,
+        targetX: best.x,
+        targetY: best.y,
+        radius: 3,
+        maxRadius: 4,
+        color: '#ef4444',
+        duration: 0.28,
+      });
       this.projectiles.push({
         id: this.nextId++,
         sourceTowerId: tower.id,
@@ -1522,13 +1934,13 @@ export class GameEngine {
         count: 16,
       });
       this.addEffect({
-        kind: 'explosion',
+        kind: 'ice_spikes',
         x: fallbackTarget.x,
         y: fallbackTarget.y,
         radius: 16,
         maxRadius: stats.splashRadius,
         color: '#38bdf8',
-        duration: 0.45,
+        duration: 0.6,
       });
       const slow = (isAghs ? 0.55 : 0.42) + (tower.talent === 'left' ? 0.15 : 0);
       for (const c of this.creeps) {
@@ -1570,13 +1982,13 @@ export class GameEngine {
         count: 16,
       });
       this.addEffect({
-        kind: 'ring',
+        kind: 'acid_cloud',
         x: fallbackTarget.x,
         y: fallbackTarget.y,
         radius: 14,
         maxRadius: galeRad,
         color: '#22c55e',
-        duration: 0.5,
+        duration: 0.65,
       });
       for (const c of this.creeps) {
         if (c.dead || c.reachedEnd) continue;
@@ -1638,13 +2050,13 @@ export class GameEngine {
       const stunDur = (isAghs ? 1.65 : 1.15) + (tower.talent === 'left' ? 0.45 : 0);
       this.burstEvents.push({ kind: 'rock', x: tower.x, y: tower.y, color: '#f59e0b', count: 20 });
       this.addEffect({
-        kind: 'explosion',
+        kind: 'fissure_spikes',
         x: tower.x,
         y: tower.y,
         radius: 16,
         maxRadius: echoRad,
         color: '#f59e0b',
-        duration: 0.55,
+        duration: 0.65,
       });
       for (const c of inRadius) {
         this.applyDamage(c, totalDmg, 'magical', tower.id, true);
@@ -1822,12 +2234,33 @@ export class GameEngine {
       return;
     }
 
+    // Juggernaut Blade Fury Magic Immunity
+    if (damageType === 'magical' && creep.magicImmuneTimer > 0) {
+      this.spawnFloatingText(creep.x, creep.y - 26, 'MAGIC IMMUNE!', '#fb923c');
+      return;
+    }
+
+    // Phantom Assassin Blur Physical Evasion
+    if (
+      damageType === 'physical' &&
+      creep.def.evasionChance &&
+      Math.random() < creep.def.evasionChance
+    ) {
+      this.spawnFloatingText(creep.x, creep.y - 24, 'EVADED!', '#2dd4bf');
+      return;
+    }
+
     let multiplier = 1.0;
     if (damageType === 'physical') {
       const effectiveArmor = creep.def.armor - creep.armorDebuffAmount;
       multiplier = 1 - (0.06 * effectiveArmor) / (1 + 0.06 * Math.abs(effectiveArmor));
     } else if (damageType === 'magical') {
       multiplier = 1 - creep.def.magicResist;
+    }
+
+    // Medusa Mana Shield flat damage absorption
+    if (creep.def.damageReduction && creep.def.damageReduction > 0) {
+      multiplier *= 1 - creep.def.damageReduction;
     }
 
     const finalDmg = Math.max(1, rawDamage * multiplier);
@@ -1900,7 +2333,7 @@ export class GameEngine {
 
     if (creep.hp <= 0) {
       creep.dead = true;
-      const goldMult = this.ownedRelics.includes('philosopher_stone') ? 1.18 : 1.0;
+      const goldMult = 1 + 0.18 * this.relicCount('philosopher_stone');
       const earned = Math.round(creep.def.bounty * goldMult);
       this.gold += earned;
       this.totalKills += 1;
@@ -1973,7 +2406,7 @@ export class GameEngine {
     if (!anyPendingSpawns && this.creeps.length === 0) {
       this.waveActive = false;
       this.autoWaveTimer = 0;
-      const completedWave = WAVES[this.waveIndex - 1];
+      const completedWave = getWaveDefinition(this.waveIndex, this.mode);
       if (completedWave) {
         this.gold += completedWave.bonusGold;
         this.spawnFloatingText(
@@ -1984,8 +2417,20 @@ export class GameEngine {
           true
         );
 
-        // Offer 3 Neutral Loot Relics after slaying a Mini-Boss (Waves 5..35)
-        if (completedWave.isBossWave && completedWave.waveNumber < WAVES.length) {
+        if (this.mode === 'endless' && completedWave.waveNumber > this.bestEndlessWave) {
+          this.bestEndlessWave = completedWave.waveNumber;
+          try {
+            localStorage.setItem(BEST_ENDLESS_KEY, String(this.bestEndlessWave));
+          } catch {
+            // Ignore storage failures
+          }
+        }
+
+        // Offer 3 Neutral Loot Relics after slaying any Boss (in Endless Mode repeatable forever)
+        const shouldOfferRelic =
+          completedWave.isBossWave &&
+          (this.mode === 'endless' || completedWave.waveNumber < WAVES.length);
+        if (shouldOfferRelic) {
           const available = RELIC_DEFS.map((r) => r.id).filter((id) => !this.ownedRelics.includes(id));
           const pool = available.length >= 3 ? available : RELIC_DEFS.map((r) => r.id);
           const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -1993,7 +2438,7 @@ export class GameEngine {
         }
       }
 
-      if (this.waveIndex >= WAVES.length && this.lives > 0) {
+      if (this.mode === 'campaign' && this.waveIndex >= WAVES.length && this.lives > 0) {
         this.phase = 'victory';
         sound.playVictory();
       }

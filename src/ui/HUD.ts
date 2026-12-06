@@ -2,10 +2,11 @@ import { HERO_LIST, HERO_MAP } from '../data/heroes';
 import { SECRET_SHOP_ITEMS } from '../data/items';
 import { HERO_TALENTS, RELIC_MAP, RUNE_DEFS, SYNERGY_MAP } from '../data/mechanics';
 import { HERO_PORTRAITS } from '../data/portraits';
-import { WAVES } from '../data/waves';
+import { getWaveDefinition } from '../data/waves';
 import { sound } from '../engine/Audio';
 import { GameEngine } from '../engine/GameEngine';
-import { Difficulty, GraphicsQuality, ItemId, Season, TargetPriority } from '../types';
+import { MODEL_SLOTS, modelLibrary } from '../engine/ModelLibrary';
+import { Difficulty, GameMode, GraphicsQuality, ItemId, Season, TargetPriority } from '../types';
 
 export class HUDController {
   private engine: GameEngine;
@@ -34,6 +35,15 @@ export class HUDController {
   private timeOfDayLabel = document.getElementById('timeofday-label')!;
   private btnQuality = document.getElementById('btn-quality') as HTMLButtonElement;
   private qualityLabel = document.getElementById('quality-label')!;
+  private btnModels = document.getElementById('btn-models') as HTMLButtonElement;
+  private modelsModal = document.getElementById('models-modal')!;
+  private btnCloseModels = document.getElementById('btn-close-models') as HTMLButtonElement;
+  private modelSlotSelect = document.getElementById('model-slot-select') as HTMLSelectElement;
+  private modelFileInput = document.getElementById('model-file-input') as HTMLInputElement;
+  private btnResetModel = document.getElementById('btn-reset-model') as HTMLButtonElement;
+  private modelStatusList = document.getElementById('model-status-list')!;
+  private modePicker = document.getElementById('mode-picker')!;
+  private endlessBestLabel = document.getElementById('endless-best-label')!;
   private difficultyPicker = document.getElementById('difficulty-picker')!;
 
   private synergyBar = document.getElementById('synergy-bar')!;
@@ -92,8 +102,45 @@ export class HUDController {
     this.onToggleQuality = onToggleQuality;
     this.buildShop();
     this.buildSecretShop();
+    this.buildModelSlots();
     this.bindEvents();
     this.sync();
+  }
+
+  private buildModelSlots(): void {
+    this.modelSlotSelect.innerHTML = '';
+    const heroesGroup = document.createElement('optgroup');
+    heroesGroup.label = 'Hero Towers';
+    const bossGroup = document.createElement('optgroup');
+    bossGroup.label = 'Super Bosses';
+
+    for (const slot of MODEL_SLOTS) {
+      const opt = document.createElement('option');
+      opt.value = slot.key;
+      opt.textContent = slot.label;
+      if (slot.category === 'Hero') {
+        heroesGroup.appendChild(opt);
+      } else {
+        bossGroup.appendChild(opt);
+      }
+    }
+    this.modelSlotSelect.appendChild(heroesGroup);
+    this.modelSlotSelect.appendChild(bossGroup);
+    this.renderModelStatusList();
+  }
+
+  private renderModelStatusList(): void {
+    this.modelStatusList.innerHTML = '';
+    for (const slot of MODEL_SLOTS) {
+      const customName = modelLibrary.getLoadedFileName(slot.key);
+      const item = document.createElement('div');
+      item.className = customName ? 'model-status-item custom' : 'model-status-item';
+      item.innerHTML = `
+        <span class="slot-name">${slot.label}</span>
+        <span class="slot-badge">${customName ?? 'Built-in 3D'}</span>
+      `;
+      this.modelStatusList.appendChild(item);
+    }
   }
 
   private buildShop(): void {
@@ -158,6 +205,35 @@ export class HUDController {
       this.onToggleQuality();
       this.sync();
     });
+    this.btnModels.addEventListener('click', () => {
+      this.renderModelStatusList();
+      this.modelsModal.classList.remove('hidden');
+    });
+    this.btnCloseModels.addEventListener('click', () => {
+      this.modelsModal.classList.add('hidden');
+    });
+    this.modelFileInput.addEventListener('change', async () => {
+      const file = this.modelFileInput.files?.[0];
+      if (!file) return;
+      try {
+        await modelLibrary.loadFromFile(this.modelSlotSelect.value, file);
+      } catch (err) {
+        console.error('Failed to load .glb model:', err);
+      }
+      this.modelFileInput.value = '';
+      this.renderModelStatusList();
+    });
+    this.btnResetModel.addEventListener('click', () => {
+      modelLibrary.clearModel(this.modelSlotSelect.value);
+      this.renderModelStatusList();
+    });
+
+    this.modePicker.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode as GameMode;
+        this.engine.setMode(mode);
+      });
+    });
 
     this.difficultyPicker.querySelectorAll<HTMLButtonElement>('.diff-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -217,14 +293,15 @@ export class HUDController {
     // Top stats
     this.statLives.textContent = String(snap.lives);
     this.statGold.textContent = String(snap.gold);
-    this.statWave.textContent = `${snap.waveIndex} / ${snap.totalWaves}`;
+    this.statWave.textContent =
+      snap.totalWaves === null ? `${snap.waveIndex} / ∞` : `${snap.waveIndex} / ${snap.totalWaves}`;
 
     // Wave banner
     if (snap.waveIndex === 0) {
       this.waveTitle.textContent = 'PREPARE YOUR DEFENSES';
       this.waveSubtitle.textContent = 'Select a Hero (1–8) & click a stone pedestal';
     } else {
-      const curWave = WAVES[snap.waveIndex - 1];
+      const curWave = getWaveDefinition(snap.waveIndex, snap.mode);
       this.waveTitle.textContent = curWave.title;
       this.waveSubtitle.textContent = snap.waveActive
         ? curWave.subtitle
@@ -235,13 +312,21 @@ export class HUDController {
     if (snap.waveActive) {
       this.btnNextWave.disabled = true;
       this.btnNextWave.textContent = `⚔ WAVE ${snap.waveIndex}`;
-    } else if (snap.waveIndex >= snap.totalWaves) {
+    } else if (snap.totalWaves !== null && snap.waveIndex >= snap.totalWaves) {
       this.btnNextWave.disabled = true;
       this.btnNextWave.textContent = 'CLEARED';
     } else {
       this.btnNextWave.disabled = false;
       const nextNum = snap.waveIndex + 1;
-      if (nextNum === 40) {
+      if (snap.mode === 'endless') {
+        if (nextNum % 10 === 0) {
+          this.btnNextWave.textContent = `👑 SUPER BOSS (W${nextNum})`;
+        } else if (nextNum % 5 === 0) {
+          this.btnNextWave.textContent = `💀 MINI-BOSS (W${nextNum})`;
+        } else {
+          this.btnNextWave.textContent = `▶ WAVE ${nextNum}`;
+        }
+      } else if (nextNum === 40) {
         this.btnNextWave.textContent = '🔥 ROSHAN (W40)';
       } else if (nextNum % 5 === 0) {
         this.btnNextWave.textContent = `💀 BOSS (W${nextNum})`;
@@ -266,7 +351,12 @@ export class HUDController {
     const q = this.getQuality();
     this.qualityLabel.textContent = q === 'high' ? '✨ HI' : '⚡ MED';
 
-    // Difficulty buttons
+    // Mode & Difficulty buttons
+    this.modePicker.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mode === snap.mode);
+    });
+    this.endlessBestLabel.textContent = `Best: Wave ${snap.bestEndlessWave}`;
+
     this.difficultyPicker.querySelectorAll<HTMLButtonElement>('.diff-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.diff === snap.difficulty);
     });
@@ -391,7 +481,11 @@ export class HUDController {
       this.inspectorEmpty.classList.remove('hidden');
       this.inspectorActive.classList.add('hidden');
 
-      const nextWave = WAVES[Math.min(snap.waveIndex, WAVES.length - 1)];
+      const targetWaveNum =
+        snap.totalWaves !== null
+          ? Math.min(snap.waveIndex + 1, snap.totalWaves)
+          : snap.waveIndex + 1;
+      const nextWave = getWaveDefinition(targetWaveNum, snap.mode);
       this.nextWaveIntel.innerHTML = `
         <div class="intel-title">${nextWave.title}</div>
         <div class="intel-desc">${nextWave.intel}</div>
@@ -493,12 +587,18 @@ export class HUDController {
     // Overlays
     if (snap.phase === 'title') {
       this.overlay.classList.remove('hidden');
+      this.modePicker.classList.remove('hidden');
       this.difficultyPicker.classList.remove('hidden');
       this.overlayStats.classList.add('hidden');
       this.overlayTitle.textContent = 'DOTA HERO TOWER DEFENSE';
+      this.overlayDesc.innerHTML =
+        snap.mode === 'endless'
+          ? 'Survive infinite seasonal waves! Face a <strong>Dota Super Boss every 10 waves</strong> (Pudge, Medusa, Faceless Void, Terrorblade, PA, Juggernaut, Techies, Invoker &amp; Roshan Eternal) with scaling Ascension power.'
+          : 'Defend the <strong>Radiant Ancient</strong> across <strong>40 Campaign Waves</strong> spanning all <strong>4 Seasons</strong> (Spring, Summer, Autumn, Winter) with 7 Bosses and <strong>Roshan</strong> on Wave 40!';
       this.btnOverlayAction.textContent = 'ENTER BATTLE';
     } else if (snap.phase === 'victory') {
       this.overlay.classList.remove('hidden');
+      this.modePicker.classList.remove('hidden');
       this.difficultyPicker.classList.remove('hidden');
       this.overlayTitle.textContent = 'RADIANT VICTORY!';
       this.overlayDesc.innerHTML =
@@ -512,11 +612,23 @@ export class HUDController {
       this.btnOverlayAction.textContent = 'PLAY AGAIN';
     } else if (snap.phase === 'defeat') {
       this.overlay.classList.remove('hidden');
+      this.modePicker.classList.remove('hidden');
       this.difficultyPicker.classList.remove('hidden');
       this.overlayTitle.textContent = 'THE ANCIENT HAS FALLEN';
-      this.overlayDesc.innerHTML = `Your defenses fell on <strong>Wave ${snap.waveIndex} / ${snap.totalWaves}</strong> (${snap.difficulty.toUpperCase()}). Adapt your heroes, synergies &amp; Secret Shop items!`;
+      const waveSummary =
+        snap.totalWaves === null
+          ? `Wave ${snap.waveIndex} (ENDLESS)`
+          : `Wave ${snap.waveIndex} / ${snap.totalWaves}`;
+      this.overlayDesc.innerHTML = `Your defenses fell on <strong>${waveSummary}</strong> (${snap.difficulty.toUpperCase()}). Adapt your heroes, synergies &amp; Secret Shop items!`;
       this.overlayStats.classList.remove('hidden');
-      this.overlayStats.innerHTML = `
+      this.overlayStats.innerHTML =
+        snap.mode === 'endless'
+          ? `
+        <span>⚔️ Reached Wave: <strong>${snap.waveIndex} / ∞</strong></span>
+        <span>🏆 Best Endless: <strong>Wave ${snap.bestEndlessWave}</strong></span>
+        <span>💀 Creeps Slain: <strong>${snap.totalKills}</strong></span>
+      `
+          : `
         <span>⚔️ Reached Wave: <strong>${snap.waveIndex} / ${snap.totalWaves}</strong></span>
         <span>💀 Creeps Slain: <strong>${snap.totalKills}</strong></span>
       `;

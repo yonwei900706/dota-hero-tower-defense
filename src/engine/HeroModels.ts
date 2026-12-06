@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HeroId, TowerInstance } from '../types';
+import { modelLibrary } from './ModelLibrary';
 
 export interface HeroRig {
   root: THREE.Group;
@@ -12,6 +13,9 @@ export interface HeroRig {
   floatingOrbs?: THREE.Group;
   baseY: number;
   appliedLevel: number;
+  mixer?: THREE.AnimationMixer;
+  isCustomModel?: boolean;
+  modelRevision: number;
 }
 
 function mat(
@@ -39,7 +43,7 @@ function enableShadows(obj: THREE.Object3D): void {
   });
 }
 
-export function createHeroRig(heroId: HeroId): HeroRig {
+export function createHeroRig(heroId: HeroId, modelRevision = 0): HeroRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const weaponPivot = new THREE.Group();
@@ -114,8 +118,15 @@ export function createHeroRig(heroId: HeroId): HeroRig {
   let cmAuraRing: THREE.Mesh | undefined;
   let floatingOrbs: THREE.Group | undefined;
   let baseY = 0;
+  let mixer: THREE.AnimationMixer | undefined;
+  let isCustomModel = false;
 
-  if (heroId === 'sniper') {
+  const custom = modelLibrary.cloneNormalized(heroId, 2.25);
+  if (custom) {
+    body.add(custom.object);
+    mixer = custom.mixer;
+    isCustomModel = true;
+  } else if (heroId === 'sniper') {
     buildSniper(body, weaponPivot);
   } else if (heroId === 'crystal_maiden') {
     buildCrystalMaiden(body, weaponPivot);
@@ -171,6 +182,9 @@ export function createHeroRig(heroId: HeroId): HeroRig {
     floatingOrbs,
     baseY,
     appliedLevel: 1,
+    mixer,
+    isCustomModel,
+    modelRevision,
   };
 }
 
@@ -634,9 +648,12 @@ function buildZeus(body: THREE.Group, weaponPivot: THREE.Group): void {
   body.add(weaponPivot);
 }
 
-export function updateHeroRig(rig: HeroRig, tower: TowerInstance, time: number): void {
+export function updateHeroRig(rig: HeroRig, tower: TowerInstance, time: number, dt = 0.016): void {
+  if (rig.mixer) {
+    rig.mixer.update(dt);
+  }
+
   // Smoothly face target (convert 2D canvas angle to 3D Y-axis yaw)
-  // In 2D: 0 = +X, PI/2 = +Y (which is +Z in 3D). Three.js +Z forward => rotation.y = PI/2 - angle
   rig.body.rotation.y = Math.PI / 2 - tower.facingAngle;
 
   // Idle breathing / levitation
@@ -645,15 +662,20 @@ export function updateHeroRig(rig: HeroRig, tower: TowerInstance, time: number):
 
   // Attack animation
   const anim = Math.max(0, tower.attackAnimTimer / 0.16); // 1 -> 0
-  if (tower.heroId === 'sven') {
-    rig.weaponPivot.rotation.x = 0.45 + Math.sin(anim * Math.PI) * 1.35;
-    rig.weaponPivot.rotation.y = -Math.sin(anim * Math.PI) * 1.1;
-  } else if (tower.heroId === 'earthshaker') {
-    rig.weaponPivot.rotation.x = 0.2 + Math.sin(anim * Math.PI) * 1.45;
-  } else if (tower.heroId === 'sniper') {
-    rig.weaponPivot.position.z = 0.1 - anim * 0.22;
+  if (!rig.isCustomModel) {
+    if (tower.heroId === 'sven') {
+      rig.weaponPivot.rotation.x = 0.45 + Math.sin(anim * Math.PI) * 1.35;
+      rig.weaponPivot.rotation.y = -Math.sin(anim * Math.PI) * 1.1;
+    } else if (tower.heroId === 'earthshaker') {
+      rig.weaponPivot.rotation.x = 0.2 + Math.sin(anim * Math.PI) * 1.45;
+    } else if (tower.heroId === 'sniper') {
+      rig.weaponPivot.position.z = 0.1 - anim * 0.22;
+    } else {
+      rig.weaponPivot.rotation.x = Math.sin(anim * Math.PI) * 0.45;
+    }
   } else {
-    rig.weaponPivot.rotation.x = Math.sin(anim * Math.PI) * 0.45;
+    // Subtle lunge recoil for custom GLB heroes
+    rig.body.position.z = Math.sin(anim * Math.PI) * 0.12;
   }
 
   // Lina floating fire orbs rotation

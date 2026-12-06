@@ -95,6 +95,9 @@
           <button id="btn-quality" class="spell-btn quality-btn" title="Toggle 3D Graphics Quality (High: Bloom & Reflections / Med: Performance)">
             <span id="quality-label" class="spell-label">✨ HI</span>
           </button>
+          <button id="btn-models" class="spell-btn models-btn" title="Load custom Dota .glb / .gltf 3D character models">
+            <span class="spell-label">📦 3D</span>
+          </button>
         </div>
 
         <!-- Synergy, Active Rune Buffs & Owned Relics Bar -->
@@ -102,6 +105,31 @@
 
         <!-- Dota Killstreak Announcer Banner -->
         <div id="killstreak-banner" class="killstreak-banner hidden"></div>
+
+        <!-- Custom 3D Dota Model Importer Modal -->
+        <div id="models-modal" class="overlay models-modal hidden">
+          <div class="overlay-card models-modal-card">
+            <div class="overlay-crest">📦</div>
+            <h2>CUSTOM 3D DOTA MODELS</h2>
+            <p class="relic-subtitle">
+              Sculpted PBR 3D heroes &amp; Super Bosses run built-in. Optionally attach any external <code>.glb</code> / <code>.gltf</code> model live in your browser (or add to <code>public/models/manifest.json</code>):
+            </p>
+            <div class="model-controls">
+              <select id="model-slot-select" class="model-select" aria-label="Character Model Slot"></select>
+              <input id="model-file-input" type="file" accept=".glb,.gltf" class="hidden" />
+              <label for="model-file-input" class="dota-btn primary model-upload-btn">LOAD .GLB</label>
+              <button id="btn-reset-model" class="dota-btn secondary">RESET</button>
+            </div>
+            <div id="model-status-list" class="model-status-list"></div>
+            <div class="model-links">
+              <span>Find / Export Dota 2 .glb models:</span>
+              <a href="https://www.dota2.com/workshop/requirements" target="_blank" rel="noopener noreferrer">Valve Hero Workshop</a>
+              <a href="https://valveresourceformat.github.io/" target="_blank" rel="noopener noreferrer">Source 2 Viewer (.glb)</a>
+              <a href="https://sketchfab.com/tags/dota2" target="_blank" rel="noopener noreferrer">Sketchfab Dota 2</a>
+            </div>
+            <button id="btn-close-models" class="dota-btn primary overlay-start-btn">DONE</button>
+          </div>
+        </div>
 
         <!-- Neutral Boss Loot Relic Modal (Waves 5..35) -->
         <div id="relic-modal" class="overlay relic-modal hidden">
@@ -126,8 +154,18 @@
             <div class="overlay-crest">⚔️</div>
             <h1 id="overlay-title">DOTA HERO TOWER DEFENSE</h1>
             <p id="overlay-desc">
-              Defend the <strong>Radiant Ancient</strong> across <strong>40 Hardcore Waves</strong> spanning all <strong>4 Seasons</strong> (Spring, Summer, Autumn, Winter) with 7 Bosses and <strong>Roshan</strong> on Wave 40!
+              Defend the <strong>Radiant Ancient</strong> across <strong>40 Campaign Waves</strong> or test your limits in <strong>Endless Battle</strong> with a <strong>Super Boss every 10 waves</strong>!
             </p>
+            <div id="mode-picker" class="mode-picker">
+              <button data-mode="campaign" class="mode-btn active">
+                <strong>⚔️ CAMPAIGN</strong>
+                <span>40 Waves • Roshan Finale</span>
+              </button>
+              <button data-mode="endless" class="mode-btn">
+                <strong>♾️ ENDLESS BATTLE</strong>
+                <span>Super Boss Every 10 • <em id="endless-best-label">Best: Wave 0</em></span>
+              </button>
+            </div>
             <div id="difficulty-picker" class="difficulty-picker">
               <button id="btn-diff-hard" class="diff-btn active" data-diff="hard">
                 <strong>⚔️ HARD</strong>

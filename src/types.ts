@@ -36,6 +36,8 @@ export type TimeOfDay = 'day' | 'night';
 
 export type GraphicsQuality = 'high' | 'medium';
 
+export type GameMode = 'campaign' | 'endless';
+
 export interface ActiveRune {
   id: number;
   kind: RuneKind;
@@ -71,6 +73,14 @@ export type BossKind =
   | 'doom_boss'
   | 'frost_wyrm_boss'
   | 'obsidian_boss'
+  | 'pudge_boss'
+  | 'medusa_boss'
+  | 'void_boss'
+  | 'terrorblade_boss'
+  | 'pa_boss'
+  | 'juggernaut_boss'
+  | 'techies_boss'
+  | 'invoker_boss'
   | 'roshan';
 
 export type TargetPriority = 'first' | 'strongest' | 'closest';
@@ -148,7 +158,9 @@ export interface TowerInstance {
   facingAngle: number;
   attackAnimTimer: number;
   buffTimer: number; // Sven God's Strength
-  slowedByRoshanTimer: number; // Roshan Slam slow
+  slowedByRoshanTimer: number; // Roshan Slam / Rot / Meteor slow
+  disabledTimer: number; // Super Boss stun/hook/petrify/chrono/mine
+  disabledLabel: string;
   auraBoosted: boolean; // Crystal Maiden Arcane Aura
   precisionBoosted: boolean; // Drow Ranger Precision Aura
 }
@@ -169,6 +181,8 @@ export interface CreepDefinition {
   bossKind?: BossKind;
   bossTitle?: string;
   trait?: string;
+  evasionChance?: number;
+  damageReduction?: number;
 }
 
 export interface CreepInstance {
@@ -197,6 +211,12 @@ export interface CreepInstance {
   bossKind?: BossKind;
   spellBlockCooldown: number;
   slamCooldown: number;
+  bossSkillCooldown: number;
+  bossSkillCooldown2: number;
+  magicImmuneTimer: number;
+  regenTimer: number;
+  phaseTriggered: boolean;
+  phaseTriggered2: boolean;
   enraged: boolean;
   aegisReviveFlash: number;
 }
@@ -256,7 +276,18 @@ export interface VisualEffect {
     | 'cleave'
     | 'explosion'
     | 'spell_block'
-    | 'aegis_roar';
+    | 'aegis_roar'
+    | 'ice_spikes'
+    | 'fissure_spikes'
+    | 'acid_cloud'
+    | 'sniper_laser'
+    | 'hook_chain'
+    | 'stone_gaze'
+    | 'chronosphere'
+    | 'blade_fury'
+    | 'techies_mine'
+    | 'emp_dome'
+    | 'chaos_meteor';
   x: number;
   y: number;
   targetX?: number;
@@ -282,14 +313,16 @@ export interface FloatingText {
 
 export interface GameSnapshot {
   phase: GamePhase;
+  mode: GameMode;
   difficulty: Difficulty;
   season: Season;
   timeOfDay: TimeOfDay;
   gold: number;
   lives: number;
   maxLives: number;
-  waveIndex: number; // 0..40
-  totalWaves: number;
+  waveIndex: number; // 0..40 or infinite
+  totalWaves: number | null; // null in endless mode
+  bestEndlessWave: number;
   waveActive: boolean;
   autoWave: boolean;
   paused: boolean;

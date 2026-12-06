@@ -1,4 +1,4 @@
-import { CreepDefinition, WaveDefinition } from '../types';
+import { BossKind, CreepDefinition, GameMode, WaveDefinition } from '../types';
 
 function makeCreep(
   type: string,
@@ -752,3 +752,349 @@ export const WAVES: WaveDefinition[] = [
     ],
   },
 ];
+
+interface SuperBossBlueprint {
+  bossKind: BossKind;
+  type: string;
+  name: string;
+  titlePrefix: string;
+  subtitle: string;
+  intel: string;
+  baseHp: number;
+  speed: number;
+  armor: number;
+  magicResist: number;
+  color: string;
+  accentColor: string;
+  escortType: string;
+  escortName: string;
+  escortColor: string;
+  escortAccent: string;
+  evasionChance?: number;
+  damageReduction?: number;
+}
+
+const ENDLESS_SUPER_BOSSES: SuperBossBlueprint[] = [
+  {
+    bossKind: 'pudge_boss',
+    type: 'pudge_boss',
+    name: 'Pudge',
+    titlePrefix: '🪝 SUPER BOSS: PUDGE — THE BUTCHER',
+    subtitle: 'Pudge drags heroes with Meat Hook and slows attackers with Rot!',
+    intel: 'Meat Hook stuns a tower for 3s! Rot slows nearby heroes by 35%.',
+    baseHp: 16500,
+    speed: 52,
+    armor: 7,
+    magicResist: 0.25,
+    color: '#7f1d1d',
+    accentColor: '#84cc16',
+    escortType: 'mega_creep',
+    escortName: 'Butcher Ghoul',
+    escortColor: '#991b1b',
+    escortAccent: '#84cc16',
+  },
+  {
+    bossKind: 'medusa_boss',
+    type: 'medusa_boss',
+    name: 'Medusa',
+    titlePrefix: '🐍 SUPER BOSS: MEDUSA — THE GORGON',
+    subtitle: 'Mana Shield absorbs 38% of all damage and Stone Gaze petrifies towers!',
+    intel: '38% Mana Shield reduction + Stone Gaze freezes nearby towers for 2.5s!',
+    baseHp: 36000,
+    speed: 56,
+    armor: 10,
+    magicResist: 0.35,
+    color: '#0f766e',
+    accentColor: '#facc15',
+    escortType: 'prowler',
+    escortName: 'Gorgon Naga Guard',
+    escortColor: '#115e59',
+    escortAccent: '#5eead4',
+    damageReduction: 0.38,
+  },
+  {
+    bossKind: 'void_boss',
+    type: 'void_boss',
+    name: 'Faceless Void',
+    titlePrefix: '⏳ SUPER BOSS: FACELESS VOID',
+    subtitle: 'Chronosphere traps towers in frozen time while Void Time Walks forward!',
+    intel: 'Casts 3.2s Chronosphere dome + Time Walks & heals 14% HP at 50% HP!',
+    baseHp: 64000,
+    speed: 64,
+    armor: 12,
+    magicResist: 0.35,
+    color: '#581c87',
+    accentColor: '#c084fc',
+    escortType: 'obsidian',
+    escortName: 'Chrono Wraith',
+    escortColor: '#3b0764',
+    escortAccent: '#a855f7',
+  },
+  {
+    bossKind: 'terrorblade_boss',
+    type: 'terrorblade_boss',
+    name: 'Terrorblade',
+    titlePrefix: '😈 SUPER BOSS: TERRORBLADE',
+    subtitle: 'Summons spectral illusions, enters Metamorphosis, and casts Sunder!',
+    intel: 'Conjures 2 Illusions • Metamorphosis at 60% HP • Sunder +15% HP heal at 25% HP!',
+    baseHp: 105000,
+    speed: 62,
+    armor: 14,
+    magicResist: 0.35,
+    color: '#0e7490',
+    accentColor: '#38bdf8',
+    escortType: 'black_drake',
+    escortName: 'Soul Demon',
+    escortColor: '#164e63',
+    escortAccent: '#22d3ee',
+  },
+  {
+    bossKind: 'pa_boss',
+    type: 'pa_boss',
+    name: 'Phantom Assassin',
+    titlePrefix: '🗡️ SUPER BOSS: PHANTOM ASSASSIN',
+    subtitle: 'Blur evades 35% of Physical attacks and Phantom Strike blinks down the lane!',
+    intel: '35% Physical Evasion (Blur) + Phantom Strike blink! Use Magic/Pure nukes!',
+    baseHp: 145000,
+    speed: 74,
+    armor: 13,
+    magicResist: 0.3,
+    color: '#134e4a',
+    accentColor: '#2dd4bf',
+    escortType: 'satyr',
+    escortName: 'Veiled Assassin',
+    escortColor: '#1e293b',
+    escortAccent: '#38bdf8',
+    evasionChance: 0.35,
+  },
+  {
+    bossKind: 'juggernaut_boss',
+    type: 'juggernaut_boss',
+    name: 'Juggernaut',
+    titlePrefix: '⚔️ SUPER BOSS: JUGGERNAUT',
+    subtitle: 'Blade Fury grants spinning Magic Immunity & Healing Ward restores HP!',
+    intel: 'Blade Fury = Magic Immune (3.2s) + Healing Ward regen at 45% HP! Bring Physical DPS!',
+    baseHp: 195000,
+    speed: 68,
+    armor: 14,
+    magicResist: 0.3,
+    color: '#991b1b',
+    accentColor: '#fb923c',
+    escortType: 'centaur',
+    escortName: 'Blademaster Samur',
+    escortColor: '#7f1d1d',
+    escortAccent: '#f59e0b',
+  },
+  {
+    bossKind: 'techies_boss',
+    type: 'techies_boss',
+    name: 'Techies',
+    titlePrefix: '💣 SUPER BOSS: TECHIES SQUAD',
+    subtitle: 'Proximity Mines disable nearby heroes and Blast Off surges speed!',
+    intel: 'Plants Proximity Mines (3s tower stun) + Blast Off speed surge at 35% HP!',
+    baseHp: 250000,
+    speed: 62,
+    armor: 14,
+    magicResist: 0.35,
+    color: '#b91c1c',
+    accentColor: '#fde047',
+    escortType: 'catapult',
+    escortName: 'Sapper Bomb Cart',
+    escortColor: '#57534e',
+    escortAccent: '#ef4444',
+  },
+  {
+    bossKind: 'invoker_boss',
+    type: 'invoker_boss',
+    name: 'Invoker',
+    titlePrefix: '⚡ SUPER BOSS: INVOKER — ARSENAL MAGUS',
+    subtitle: 'EMP drains hero mana and Chaos Meteor scorches the battlefield!',
+    intel: 'EMP drains 65% mana in radius + Chaos Meteor slows towers! High Magic Resist (45%)!',
+    baseHp: 320000,
+    speed: 64,
+    armor: 15,
+    magicResist: 0.45,
+    color: '#7c2d12',
+    accentColor: '#a855f7',
+    escortType: 'obsidian',
+    escortName: 'Forged Spirit',
+    escortColor: '#9a3412',
+    escortAccent: '#fb923c',
+  },
+  {
+    bossKind: 'roshan',
+    type: 'roshan',
+    name: 'Roshan Eternal',
+    titlePrefix: '🔥 SUPER BOSS: ROSHAN — THE ETERNAL',
+    subtitle: 'The Immortal Lord awakens with Linken’s Spell Block & Aegis Enrage!',
+    intel: 'Spell Block (6s) + Roshan Slam + Aegis Enrage heal at 40% HP!',
+    baseHp: 420000,
+    speed: 50,
+    armor: 18,
+    magicResist: 0.42,
+    color: '#450a0a',
+    accentColor: '#f97316',
+    escortType: 'black_dragon',
+    escortName: 'Roshan Dragon Guard',
+    escortColor: '#450a0a',
+    escortAccent: '#f97316',
+  },
+];
+
+function buildEndlessSuperBossWave(waveNumber: number): WaveDefinition {
+  const bossIdx = (Math.floor(waveNumber / 10) - 1) % ENDLESS_SUPER_BOSSES.length;
+  const ascension = Math.floor((Math.floor(waveNumber / 10) - 1) / ENDLESS_SUPER_BOSSES.length) + 1;
+  const bp = ENDLESS_SUPER_BOSSES[bossIdx];
+  const scale = ascension === 1 ? 1 : Math.pow(2.4, ascension - 1);
+  const bossHp = Math.round(bp.baseHp * scale);
+  const escortHp = Math.round(bossHp * 0.11);
+  const tierTag = ascension > 1 ? ` (TIER ${ascension})` : '';
+  const bounty = Math.round((450 + waveNumber * 45) * scale);
+
+  return {
+    waveNumber,
+    title: `WAVE ${waveNumber} — ${bp.name.toUpperCase()}${tierTag}`,
+    subtitle: bp.subtitle,
+    intel: `${bp.name} (${bossHp.toLocaleString()} HP) • ${bp.intel}`,
+    bonusGold: Math.round(350 + waveNumber * 35),
+    isBossWave: true,
+    groups: [
+      {
+        count: 6 + Math.min(8, Math.floor(waveNumber / 20)),
+        interval: 0.85,
+        delayBefore: 0,
+        creep: makeCreep(
+          bp.escortType,
+          bp.escortName,
+          escortHp,
+          76 + Math.min(26, waveNumber * 0.4),
+          Math.min(22, 6 + Math.floor(waveNumber / 6)),
+          0.3,
+          40 + waveNumber * 2,
+          17,
+          bp.escortColor,
+          bp.escortAccent,
+          2
+        ),
+      },
+      {
+        count: 1,
+        interval: 1,
+        delayBefore: 2.3,
+        creep: {
+          ...makeCreep(
+            bp.type,
+            `${bp.name}${tierTag}`,
+            bossHp,
+            bp.speed + Math.min(18, ascension * 4),
+            Math.min(24, bp.armor + (ascension - 1) * 3),
+            Math.min(0.65, bp.magicResist + (ascension - 1) * 0.05),
+            bounty,
+            30,
+            bp.color,
+            bp.accentColor,
+            10
+          ),
+          isBoss: true,
+          bossKind: bp.bossKind,
+          bossTitle: `${bp.titlePrefix}${tierTag}`,
+          evasionChance: bp.evasionChance,
+          damageReduction: bp.damageReduction,
+        },
+      },
+    ],
+  };
+}
+
+function buildEndlessStandardWave(waveNumber: number): WaveDefinition {
+  const seasonNames = ['Spring', 'Summer', 'Autumn', 'Winter'];
+  const seasonLabel = seasonNames[Math.floor((waveNumber - 1) / 10) % 4];
+  const hpMult = Math.pow(1.11, waveNumber - 40);
+  const isMiniBoss = waveNumber % 5 === 0;
+
+  const archetypes = [
+    { type: 'mega_creep', name: 'Apex Vanguard', baseHp: 38000, speed: 94, armor: 16, mr: 0.35, color: '#7f1d1d', accent: '#ef4444' },
+    { type: 'mud_golem', name: 'Astral Golem', baseHp: 46000, speed: 78, armor: 13, mr: 0.68, color: '#334155', accent: '#38bdf8' },
+    { type: 'centaur', name: 'Chaos Cavalry', baseHp: 34000, speed: 114, armor: 13, mr: 0.35, color: '#4c0519', accent: '#fb7185' },
+    { type: 'catapult', name: 'Siege Bastion', baseHp: 52000, speed: 72, armor: 24, mr: 0.2, color: '#44403c', accent: '#f97316' },
+    { type: 'black_dragon', name: 'Elder Wyvern', baseHp: 44000, speed: 100, armor: 16, mr: 0.42, color: '#0f172a', accent: '#facc15' },
+  ];
+  const arch = archetypes[(waveNumber - 1) % archetypes.length];
+  const scaledHp = Math.round(arch.baseHp * hpMult);
+  const count = Math.min(34, 20 + Math.floor((waveNumber - 40) / 4));
+
+  const groups = [
+    {
+      count,
+      interval: Math.max(0.42, 0.72 - (waveNumber - 40) * 0.005),
+      delayBefore: 0,
+      creep: makeCreep(
+        arch.type,
+        arch.name,
+        scaledHp,
+        Math.min(128, arch.speed + Math.floor((waveNumber - 40) / 5)),
+        Math.min(26, arch.armor + Math.floor((waveNumber - 40) / 12)),
+        Math.min(0.72, arch.mr),
+        65 + Math.floor(waveNumber * 1.5),
+        18,
+        arch.color,
+        arch.accent,
+        2
+      ),
+    },
+  ];
+
+  if (isMiniBoss) {
+    const miniHp = Math.round(scaledHp * 4.5);
+    groups.push({
+      count: 1,
+      interval: 1,
+      delayBefore: 2.0,
+      creep: {
+        ...makeCreep(
+          'doom_boss',
+          `Abyssal Warlord (W${waveNumber})`,
+          miniHp,
+          64,
+          18,
+          0.4,
+          400 + waveNumber * 18,
+          28,
+          '#450a0a',
+          '#f97316',
+          6
+        ),
+        isBoss: true,
+        bossKind: 'doom_boss',
+        bossTitle: `👹 MINI-BOSS (W${waveNumber}): ABYSSAL WARLORD`,
+      },
+    });
+  }
+
+  return {
+    waveNumber,
+    title: isMiniBoss
+      ? `MINI-BOSS (W${waveNumber}) [${seasonLabel}]: ABYSSAL WARLORD`
+      : `Wave ${waveNumber} [${seasonLabel}]: ${arch.name}`,
+    subtitle: isMiniBoss
+      ? 'An Abyssal Mini-Boss leads the relentless Endless horde!'
+      : `Endless Wave ${waveNumber} storms the Radiant Ancient!`,
+    intel: `${count}x ${arch.name} (${scaledHp.toLocaleString()} HP, ${arch.armor} Armor, ${Math.round(arch.mr * 100)}% MR)${isMiniBoss ? ' + Abyssal Mini-Boss!' : ''}`,
+    bonusGold: 450 + waveNumber * 28,
+    isBossWave: isMiniBoss,
+    groups,
+  };
+}
+
+export function getWaveDefinition(waveNumber: number, mode: GameMode): WaveDefinition {
+  if (mode === 'campaign') {
+    return WAVES[Math.min(Math.max(1, waveNumber), WAVES.length) - 1];
+  }
+  if (waveNumber % 10 === 0) {
+    return buildEndlessSuperBossWave(waveNumber);
+  }
+  if (waveNumber <= WAVES.length) {
+    return WAVES[waveNumber - 1];
+  }
+  return buildEndlessStandardWave(waveNumber);
+}

@@ -20,6 +20,7 @@ import { GraphicsQuality, Season, TimeOfDay } from '../types';
 import { CreepRig, createCreepRig, updateCreepRig } from './CreepModels';
 import { GameEngine } from './GameEngine';
 import { HeroRig, createHeroRig, updateHeroRig } from './HeroModels';
+import { modelLibrary } from './ModelLibrary';
 import { ParticleSystem3D } from './ParticleSystem3D';
 import {
   createCobblestoneTextures,
@@ -138,6 +139,7 @@ export class Renderer3D {
   private runeMeshes = new Map<number, Rune3DEntry>();
   private effectMeshes = new Map<number, Effect3DEntry>();
   private seenEffectIds = new Set<number>();
+  private modelRevision = 0;
 
   // Landmarks & animated props
   private ancientCrystal!: THREE.Mesh;
@@ -202,6 +204,9 @@ export class Renderer3D {
     container.insertBefore(this.renderer.domElement, overlayCanvas);
 
     this.particles = new ParticleSystem3D(this.scene);
+    modelLibrary.init(() => {
+      this.modelRevision++;
+    });
 
     this.resize();
     this.setupLights();
@@ -1135,8 +1140,8 @@ export class Renderer3D {
 
     this.syncPads(engine, time);
     this.syncRangeOverlays(engine);
-    this.syncTowers(engine, time);
-    this.syncCreeps(engine, time);
+    this.syncTowers(engine, time, dt);
+    this.syncCreeps(engine, time, dt);
     this.syncProjectiles(engine);
     this.syncRunes(engine, time);
     this.syncEffects(engine);
@@ -1234,19 +1239,22 @@ export class Renderer3D {
     }
   }
 
-  private syncTowers(engine: GameEngine, time: number): void {
+  private syncTowers(engine: GameEngine, time: number, dt: number): void {
     const activeIds = new Set<number>();
 
     for (const tower of engine.towers) {
       activeIds.add(tower.id);
       let rig = this.heroRigs.get(tower.id);
-      if (!rig) {
-        rig = createHeroRig(tower.heroId);
+      if (!rig || rig.modelRevision !== this.modelRevision) {
+        if (rig) {
+          this.scene.remove(rig.root);
+        }
+        rig = createHeroRig(tower.heroId, this.modelRevision);
         rig.root.position.set(toWorldX(tower.x), PEDESTAL_HEIGHT, toWorldZ(tower.y));
         this.scene.add(rig.root);
         this.heroRigs.set(tower.id, rig);
       }
-      updateHeroRig(rig, tower, time);
+      updateHeroRig(rig, tower, time, dt);
     }
 
     for (const [id, rig] of this.heroRigs.entries()) {
@@ -1257,7 +1265,7 @@ export class Renderer3D {
     }
   }
 
-  private syncCreeps(engine: GameEngine, time: number): void {
+  private syncCreeps(engine: GameEngine, time: number, dt: number): void {
     const activeIds = new Set<number>();
 
     for (const creep of engine.creeps) {
@@ -1266,15 +1274,18 @@ export class Renderer3D {
       const wz = toWorldZ(creep.y);
 
       let rig = this.creepRigs.get(creep.id);
-      if (!rig) {
-        rig = createCreepRig(creep);
+      if (!rig || rig.modelRevision !== this.modelRevision) {
+        if (rig) {
+          this.scene.remove(rig.root);
+        }
+        rig = createCreepRig(creep, this.modelRevision);
         rig.lastX = wx;
         rig.lastZ = wz;
         rig.root.position.set(wx, 0, wz);
         this.scene.add(rig.root);
         this.creepRigs.set(creep.id, rig);
       }
-      updateCreepRig(rig, creep, wx, wz, time);
+      updateCreepRig(rig, creep, wx, wz, time, dt);
     }
 
     for (const [id, rig] of this.creepRigs.entries()) {
@@ -1415,9 +1426,20 @@ export class Renderer3D {
 
       if (!this.seenEffectIds.has(fx.id)) {
         this.seenEffectIds.add(fx.id);
-        if (fx.kind === 'aegis_roar' || fx.kind === 'sunstrike_pillar') {
+        if (
+          fx.kind === 'aegis_roar' ||
+          fx.kind === 'sunstrike_pillar' ||
+          fx.kind === 'chaos_meteor' ||
+          fx.kind === 'techies_mine'
+        ) {
           this.shakeIntensity = 0.85;
-        } else if (fx.kind === 'beam' || fx.kind === 'sky_bolt' || fx.maxRadius >= 110) {
+        } else if (
+          fx.kind === 'beam' ||
+          fx.kind === 'sky_bolt' ||
+          fx.kind === 'chronosphere' ||
+          fx.kind === 'fissure_spikes' ||
+          fx.maxRadius >= 110
+        ) {
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.42);
         }
       }
@@ -1491,6 +1513,279 @@ export class Renderer3D {
           );
           this.scene.add(mesh);
           entry = { mesh, kind: fx.kind };
+        } else if (fx.kind === 'sniper_laser' && fx.targetX !== undefined && fx.targetY !== undefined) {
+          const group = new THREE.Group();
+          const sx = toWorldX(fx.x);
+          const sz = toWorldZ(fx.y);
+          const ex = toWorldX(fx.targetX);
+          const ez = toWorldZ(fx.targetY);
+          const start = new THREE.Vector3(sx, 1.85, sz);
+          const end = new THREE.Vector3(ex, 1.25, ez);
+          const dist = start.distanceTo(end);
+          const dir = end.clone().sub(start).normalize();
+
+          const core = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.07, 0.07, Math.max(0.1, dist), 8),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 })
+          );
+          core.position.copy(start).lerp(end, 0.5);
+          core.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          group.add(core);
+
+          const aura = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.22, Math.max(0.1, dist), 8),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45 })
+          );
+          aura.position.copy(core.position);
+          aura.quaternion.copy(core.quaternion);
+          group.add(aura);
+
+          const impactRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.2, 1.15, 20),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+          );
+          impactRing.rotation.x = -Math.PI / 2;
+          impactRing.position.set(ex, 0.4, ez);
+          group.add(impactRing);
+
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'ice_spikes') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.25, toWorldZ(fx.y));
+          const crystalMat = new THREE.MeshStandardMaterial({
+            color: col,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 0.65,
+            roughness: 0.2,
+            metalness: 0.1,
+            transparent: true,
+            opacity: 0.92,
+          });
+          const count = 9;
+          for (let i = 0; i < count; i++) {
+            const ang = (i / count) * Math.PI * 2 + i * 0.2;
+            const dist = i === 0 ? 0.2 : 1.1 + (i % 3) * 0.85;
+            const h = i === 0 ? 2.8 : 1.5 + (i % 3) * 0.6;
+            const spike = new THREE.Mesh(new THREE.ConeGeometry(0.32, h, 5), crystalMat.clone());
+            spike.position.set(Math.cos(ang) * dist, h * 0.42, Math.sin(ang) * dist);
+            spike.rotation.z = (Math.random() - 0.5) * 0.45;
+            spike.rotation.x = (Math.random() - 0.5) * 0.45;
+            group.add(spike);
+          }
+          const frostRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.5, 1.0, 28),
+            new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+          );
+          frostRing.rotation.x = -Math.PI / 2;
+          frostRing.position.y = 0.08;
+          frostRing.scale.setScalar(Math.max(1, fx.maxRadius * WORLD_SCALE));
+          group.add(frostRing);
+
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'fissure_spikes') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.2, toWorldZ(fx.y));
+          const rockMat = new THREE.MeshStandardMaterial({
+            color: 0x44403c,
+            emissive: col,
+            emissiveIntensity: 0.5,
+            roughness: 0.85,
+            transparent: true,
+            opacity: 0.95,
+          });
+          const baseAng = fx.angle ?? 0;
+          for (let i = -3; i <= 3; i++) {
+            const dist = i * 1.15;
+            const h = 2.4 - Math.abs(i) * 0.28;
+            const slab = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), rockMat.clone());
+            slab.scale.set(0.85, h, 0.75);
+            slab.position.set(Math.cos(baseAng) * dist, h * 0.35, Math.sin(baseAng) * dist);
+            slab.rotation.set(i * 0.15, baseAng, i * 0.1);
+            group.add(slab);
+          }
+          const lavaCrack = new THREE.Mesh(
+            new THREE.RingGeometry(0.4, 1.0, 24),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+          );
+          lavaCrack.rotation.x = -Math.PI / 2;
+          lavaCrack.scale.setScalar(Math.max(1, fx.maxRadius * WORLD_SCALE));
+          group.add(lavaCrack);
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'acid_cloud') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.3, toWorldZ(fx.y));
+          const rWorld = Math.max(1.5, fx.maxRadius * WORLD_SCALE);
+          const pool = new THREE.Mesh(
+            new THREE.CircleGeometry(rWorld, 28),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+          );
+          pool.rotation.x = -Math.PI / 2;
+          group.add(pool);
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const bubble = new THREE.Mesh(
+              new THREE.SphereGeometry(0.45 + (i % 2) * 0.25, 10, 8),
+              new THREE.MeshBasicMaterial({ color: 0xa3e635, transparent: true, opacity: 0.55 })
+            );
+            bubble.position.set(Math.cos(a) * rWorld * 0.55, 0.45 + (i % 3) * 0.22, Math.sin(a) * rWorld * 0.55);
+            group.add(bubble);
+          }
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'hook_chain' && fx.targetX !== undefined && fx.targetY !== undefined) {
+          const group = new THREE.Group();
+          const sx = toWorldX(fx.x);
+          const sz = toWorldZ(fx.y);
+          const ex = toWorldX(fx.targetX);
+          const ez = toWorldZ(fx.targetY);
+          const start = new THREE.Vector3(sx, 1.5, sz);
+          const end = new THREE.Vector3(ex, 1.5, ez);
+          const dist = start.distanceTo(end);
+          const dir = end.clone().sub(start).normalize();
+          const chain = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.11, 0.11, Math.max(0.1, dist), 8),
+            new THREE.MeshBasicMaterial({ color: 0xd6d3d1, transparent: true, opacity: 0.95 })
+          );
+          chain.position.copy(start).lerp(end, 0.5);
+          chain.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          group.add(chain);
+
+          const claw = new THREE.Mesh(
+            new THREE.TorusGeometry(0.48, 0.13, 8, 16, Math.PI * 1.4),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95 })
+          );
+          claw.position.copy(end);
+          claw.rotation.x = Math.PI / 2;
+          group.add(claw);
+
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'stone_gaze') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.4, toWorldZ(fx.y));
+          const rWorld = Math.max(2, fx.maxRadius * WORLD_SCALE);
+          const cone = new THREE.Mesh(
+            new THREE.RingGeometry(0.6, rWorld, 28, 1, 0, Math.PI * 0.7),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+          );
+          cone.rotation.x = -Math.PI / 2;
+          cone.rotation.z = -(fx.angle ?? 0) + Math.PI * 0.35;
+          group.add(cone);
+
+          const halo = new THREE.Mesh(
+            new THREE.TorusGeometry(1.4, 0.08, 8, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.85 })
+          );
+          halo.rotation.x = Math.PI / 2;
+          halo.position.y = 1.6;
+          group.add(halo);
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'chronosphere') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.4, toWorldZ(fx.y));
+          const rWorld = Math.max(2.5, fx.maxRadius * WORLD_SCALE);
+          const dome = new THREE.Mesh(
+            new THREE.SphereGeometry(rWorld, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+            new THREE.MeshBasicMaterial({
+              color: col,
+              transparent: true,
+              opacity: 0.32,
+              side: THREE.DoubleSide,
+              wireframe: false,
+            })
+          );
+          group.add(dome);
+          const rim = new THREE.Mesh(
+            new THREE.TorusGeometry(rWorld, 0.14, 10, 36),
+            new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.9 })
+          );
+          rim.rotation.x = Math.PI / 2;
+          group.add(rim);
+          const cage = new THREE.Mesh(
+            new THREE.SphereGeometry(rWorld * 0.98, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+            new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.45, wireframe: true })
+          );
+          group.add(cage);
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'blade_fury') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 1.35, toWorldZ(fx.y));
+          const rWorld = Math.max(1.8, fx.maxRadius * WORLD_SCALE);
+          for (let i = 0; i < 3; i++) {
+            const arc = new THREE.Mesh(
+              new THREE.TorusGeometry(rWorld * (0.72 + i * 0.14), 0.11, 6, 24, Math.PI * 1.1),
+              new THREE.MeshBasicMaterial({ color: i === 0 ? 0xfef08a : col, transparent: true, opacity: 0.88 })
+            );
+            arc.rotation.x = Math.PI / 2;
+            arc.rotation.z = (i * Math.PI * 2) / 3;
+            arc.position.y = (i - 1) * 0.35;
+            group.add(arc);
+          }
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'techies_mine') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.35, toWorldZ(fx.y));
+          const core = new THREE.Mesh(
+            new THREE.SphereGeometry(1.1, 14, 10),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 })
+          );
+          group.add(core);
+          const blast = new THREE.Mesh(
+            new THREE.RingGeometry(0.4, 1.0, 28),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+          );
+          blast.rotation.x = -Math.PI / 2;
+          group.add(blast);
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'emp_dome') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.35, toWorldZ(fx.y));
+          const rWorld = Math.max(2, fx.maxRadius * WORLD_SCALE);
+          const orb = new THREE.Mesh(
+            new THREE.SphereGeometry(1.3, 18, 14),
+            new THREE.MeshBasicMaterial({ color: 0xf0abfc, transparent: true, opacity: 0.8 })
+          );
+          orb.position.y = 1.8;
+          group.add(orb);
+          const pulse = new THREE.Mesh(
+            new THREE.TorusGeometry(rWorld, 0.16, 8, 32),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85 })
+          );
+          pulse.rotation.x = Math.PI / 2;
+          group.add(pulse);
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
+        } else if (fx.kind === 'chaos_meteor') {
+          const group = new THREE.Group();
+          group.position.set(toWorldX(fx.x), 0.35, toWorldZ(fx.y));
+          const boulder = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(1.5, 1),
+            new THREE.MeshStandardMaterial({
+              color: 0x451a03,
+              emissive: 0xf97316,
+              emissiveIntensity: 1.4,
+              roughness: 0.5,
+              transparent: true,
+              opacity: 0.95,
+            })
+          );
+          boulder.position.y = 6;
+          group.add(boulder);
+          const impact = new THREE.Mesh(
+            new THREE.RingGeometry(0.5, 1.0, 28),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+          );
+          impact.rotation.x = -Math.PI / 2;
+          group.add(impact);
+          this.scene.add(group);
+          entry = { mesh: group, kind: fx.kind };
         } else {
           const arcLen = fx.kind === 'cleave' ? Math.PI * 0.75 : Math.PI * 2;
           const ringGeo = new THREE.RingGeometry(0.75, 1.0, 32, 1, 0, arcLen);
@@ -1514,15 +1809,60 @@ export class Renderer3D {
         this.effectMeshes.set(fx.id, entry);
       }
 
-      const m = entry.mesh as THREE.Mesh;
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.opacity = alpha * 0.9;
-      if (fx.kind !== 'beam' && fx.kind !== 'sky_bolt' && fx.kind !== 'sunstrike_pillar') {
-        const curR = (fx.radius + (fx.maxRadius - fx.radius) * t) * WORLD_SCALE;
-        m.scale.set(Math.max(0.1, curR), Math.max(0.1, curR), 1);
-      } else if (fx.kind === 'sunstrike_pillar') {
+      // Opacity fade for single meshes and multi-mesh effect groups
+      entry.mesh.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          const mat = child.material as THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+          if (mat && 'opacity' in mat) {
+            const baseOpacity =
+              fx.kind === 'chronosphere' || fx.kind === 'acid_cloud' ? 0.5 : 0.9;
+            mat.opacity = alpha * baseOpacity;
+          }
+        }
+      });
+
+      if (fx.kind === 'sunstrike_pillar') {
         const s = 1 + t * 0.6;
-        m.scale.set(s, 1, s);
+        entry.mesh.scale.set(s, 1, s);
+      } else if (fx.kind === 'blade_fury') {
+        entry.mesh.rotation.y = t * Math.PI * 8;
+      } else if (fx.kind === 'chaos_meteor') {
+        const boulder = entry.mesh.children[0];
+        const impact = entry.mesh.children[1];
+        if (boulder) {
+          boulder.position.y = Math.max(1.2, 14 * (1 - t * 1.4));
+          boulder.rotation.x += 0.22;
+          boulder.rotation.z += 0.16;
+        }
+        if (impact) {
+          const curR = (fx.radius + (fx.maxRadius - fx.radius) * t) * WORLD_SCALE;
+          impact.scale.set(Math.max(0.2, curR), Math.max(0.2, curR), 1);
+        }
+      } else if (fx.kind === 'techies_mine') {
+        const core = entry.mesh.children[0];
+        const blast = entry.mesh.children[1];
+        if (core) {
+          const s = 0.6 + t * 2.2;
+          core.scale.setScalar(s);
+        }
+        if (blast) {
+          const curR = (fx.radius + (fx.maxRadius - fx.radius) * t) * WORLD_SCALE;
+          blast.scale.set(Math.max(0.2, curR), Math.max(0.2, curR), 1);
+        }
+      } else if (
+        fx.kind !== 'beam' &&
+        fx.kind !== 'sky_bolt' &&
+        fx.kind !== 'sniper_laser' &&
+        fx.kind !== 'ice_spikes' &&
+        fx.kind !== 'fissure_spikes' &&
+        fx.kind !== 'acid_cloud' &&
+        fx.kind !== 'hook_chain' &&
+        fx.kind !== 'stone_gaze' &&
+        fx.kind !== 'chronosphere' &&
+        fx.kind !== 'emp_dome'
+      ) {
+        const curR = (fx.radius + (fx.maxRadius - fx.radius) * t) * WORLD_SCALE;
+        entry.mesh.scale.set(Math.max(0.1, curR), Math.max(0.1, curR), 1);
       }
     }
 
@@ -1567,6 +1907,14 @@ export class Renderer3D {
         ctx.strokeText(label, topPos.x, topPos.y);
         ctx.fillStyle = tower.level === 4 ? '#38bdf8' : '#fbbf24';
         ctx.fillText(label, topPos.x, topPos.y);
+
+        if (tower.disabledTimer > 0) {
+          const disText = tower.disabledLabel ?? 'DISABLED';
+          ctx.font = '900 11px Inter, sans-serif';
+          ctx.strokeText(disText, topPos.x, topPos.y - 14);
+          ctx.fillStyle = '#c084fc';
+          ctx.fillText(disText, topPos.x, topPos.y - 14);
+        }
       }
 
       if (botPos) {
