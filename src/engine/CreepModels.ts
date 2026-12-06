@@ -60,10 +60,40 @@ export function createCreepRig(creep: CreepInstance, modelRevision = 0): CreepRi
   let mixer: THREE.AnimationMixer | undefined;
   let baseY = 0;
 
-  const custom = modelLibrary.cloneNormalized(type, creep.isBoss ? 3.2 : 1.5);
+  const modelKey = type === 'terrorblade_illusion' ? 'terrorblade_boss' : type;
+  const customTargetHeight =
+    type === 'terrorblade_boss'
+      ? 3.8
+      : type === 'terrorblade_illusion'
+      ? 2.6
+      : creep.isBoss
+      ? 3.2
+      : 1.5;
+  const customOptions =
+    type === 'terrorblade_illusion'
+      ? { tintColor: 0x38bdf8, opacity: 0.62 }
+      : undefined;
+
+  const custom = modelLibrary.cloneNormalized(modelKey, customTargetHeight, customOptions);
   if (custom) {
     body.add(custom.object);
     mixer = custom.mixer;
+    if (creep.isBoss) {
+      const auraColor = type === 'terrorblade_boss' ? 0x22d3ee : 0xf97316;
+      enrageAura = new THREE.Mesh(
+        new THREE.RingGeometry(1.4, 2.2, 28),
+        new THREE.MeshBasicMaterial({
+          color: auraColor,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+        })
+      );
+      enrageAura.rotation.x = -Math.PI / 2;
+      enrageAura.position.y = 0.12;
+      enrageAura.visible = false;
+      body.add(enrageAura);
+    }
   } else if (type === 'roshan') {
     const res = buildRoshan(body);
     spellBlockDome = res.spellBlockDome;

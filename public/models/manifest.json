@@ -1,3 +1,14 @@
 {
-  "models": {}
+  "models": {
+    "terrorblade_boss": {
+      "url": "/models/terrorblade/demon_econ.fbx",
+      "colorMap": "/models/terrorblade/color.png",
+      "normalMap": "/models/terrorblade/normal.png",
+      "roughnessMap": "/models/terrorblade/specular.png",
+      "emissiveColor": "#0ea5e9",
+      "emissiveIntensity": 0.1,
+      "metalness": 0.45,
+      "roughness": 0.48
+    }
+  }
 }

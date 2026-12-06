@@ -593,7 +593,7 @@ export class HUDController {
       this.overlayTitle.textContent = 'DOTA HERO TOWER DEFENSE';
       this.overlayDesc.innerHTML =
         snap.mode === 'endless'
-          ? 'Survive infinite seasonal waves! Face a <strong>Dota Super Boss every 10 waves</strong> (Pudge, Medusa, Faceless Void, Terrorblade, PA, Juggernaut, Techies, Invoker &amp; Roshan Eternal) with scaling Ascension power.'
+          ? 'Survive infinite seasonal waves! Face a <strong>Dota Super Boss every 10 waves</strong> (Terrorblade, Medusa, Faceless Void, Pudge, PA, Juggernaut, Techies, Invoker &amp; Roshan Eternal) with scaling Ascension power.'
           : 'Defend the <strong>Radiant Ancient</strong> across <strong>40 Campaign Waves</strong> spanning all <strong>4 Seasons</strong> (Spring, Summer, Autumn, Winter) with 7 Bosses and <strong>Roshan</strong> on Wave 40!';
       this.btnOverlayAction.textContent = 'ENTER BATTLE';
     } else if (snap.phase === 'victory') {

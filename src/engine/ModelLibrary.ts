@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
@@ -6,6 +7,19 @@ export interface ModelSlotInfo {
   key: string;
   label: string;
   category: 'Hero' | 'Super Boss';
+}
+
+export interface ManifestModelConfig {
+  url: string;
+  colorMap?: string;
+  normalMap?: string;
+  roughnessMap?: string;
+  emissiveColor?: string;
+  emissiveIntensity?: number;
+  metalness?: number;
+  roughness?: number;
+  rotationX?: number;
+  rotationY?: number;
 }
 
 export const MODEL_SLOTS: ModelSlotInfo[] = [
@@ -17,10 +31,10 @@ export const MODEL_SLOTS: ModelSlotInfo[] = [
   { key: 'earthshaker', label: 'Earthshaker', category: 'Hero' },
   { key: 'drow_ranger', label: 'Drow Ranger', category: 'Hero' },
   { key: 'zeus', label: 'Zeus', category: 'Hero' },
-  { key: 'pudge_boss', label: 'Pudge (Super Boss)', category: 'Super Boss' },
+  { key: 'terrorblade_boss', label: 'Terrorblade (Super Boss)', category: 'Super Boss' },
   { key: 'medusa_boss', label: 'Medusa (Super Boss)', category: 'Super Boss' },
   { key: 'void_boss', label: 'Faceless Void (Super Boss)', category: 'Super Boss' },
-  { key: 'terrorblade_boss', label: 'Terrorblade (Super Boss)', category: 'Super Boss' },
+  { key: 'pudge_boss', label: 'Pudge (Super Boss)', category: 'Super Boss' },
   { key: 'pa_boss', label: 'Phantom Assassin (Super Boss)', category: 'Super Boss' },
   { key: 'juggernaut_boss', label: 'Juggernaut (Super Boss)', category: 'Super Boss' },
   { key: 'techies_boss', label: 'Techies (Super Boss)', category: 'Super Boss' },
@@ -32,13 +46,28 @@ interface LoadedModelEntry {
   scene: THREE.Group;
   animations: THREE.AnimationClip[];
   fileName: string;
+  rotationX?: number;
+  rotationY?: number;
 }
 
 class ModelLibrary {
-  private loader = new GLTFLoader();
+  private gltfLoader = new GLTFLoader();
+  private fbxLoader: FBXLoader;
+  private textureLoader = new THREE.TextureLoader();
   private models = new Map<string, LoadedModelEntry>();
   private onChange: (() => void) | null = null;
   private initialized = false;
+
+  constructor() {
+    const fbxManager = new THREE.LoadingManager();
+    fbxManager.setURLModifier((reqUrl) => {
+      if (reqUrl.toLowerCase().endsWith('.tga')) {
+        return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+      }
+      return reqUrl;
+    });
+    this.fbxLoader = new FBXLoader(fbxManager);
+  }
 
   public async init(onChange: () => void): Promise<void> {
     this.onChange = onChange;
@@ -48,22 +77,27 @@ class ModelLibrary {
     try {
       const res = await fetch('/models/manifest.json');
       if (!res.ok) return;
-      const data = (await res.json()) as { models?: Record<string, string> };
+      const data = (await res.json()) as {
+        models?: Record<string, string | ManifestModelConfig>;
+      };
       if (!data.models) return;
 
       const entries = Object.entries(data.models);
       await Promise.all(
-        entries.map(async ([key, url]) => {
-          if (!url) return;
+        entries.map(async ([key, rawCfg]) => {
+          if (!rawCfg) return;
+          const cfg: ManifestModelConfig =
+            typeof rawCfg === 'string' ? { url: rawCfg } : rawCfg;
+          if (!cfg.url) return;
           try {
-            const gltf = await this.loader.loadAsync(url);
-            this.models.set(key, {
-              scene: gltf.scene,
-              animations: gltf.animations ?? [],
-              fileName: url.split('/').pop() ?? url,
-            });
-          } catch {
-            // Gracefully fall back to built-in 3D model
+            const loaded = await this.loadAsset(
+              cfg.url,
+              cfg.url.split('/').pop() ?? cfg.url,
+              cfg
+            );
+            this.models.set(key, loaded);
+          } catch (err) {
+            console.warn(`Failed to load model "${key}" from ${cfg.url}:`, err);
           }
         })
       );
@@ -75,15 +109,71 @@ class ModelLibrary {
     }
   }
 
+  private async loadAsset(
+    url: string,
+    fileName: string,
+    config?: ManifestModelConfig
+  ): Promise<LoadedModelEntry> {
+    const isFbx = fileName.toLowerCase().endsWith('.fbx') || url.toLowerCase().includes('.fbx');
+    let scene: THREE.Group;
+    let animations: THREE.AnimationClip[] = [];
+
+    if (isFbx) {
+      const group = await this.fbxLoader.loadAsync(url);
+      scene = group;
+      animations = group.animations ?? [];
+    } else {
+      const gltf = await this.gltfLoader.loadAsync(url);
+      scene = gltf.scene;
+      animations = gltf.animations ?? [];
+    }
+
+    if (config && (config.colorMap || config.normalMap || config.roughnessMap)) {
+      const [map, normalMap, roughnessMap] = await Promise.all([
+        config.colorMap ? this.textureLoader.loadAsync(config.colorMap) : Promise.resolve(null),
+        config.normalMap ? this.textureLoader.loadAsync(config.normalMap) : Promise.resolve(null),
+        config.roughnessMap
+          ? this.textureLoader.loadAsync(config.roughnessMap)
+          : Promise.resolve(null),
+      ]);
+
+      if (map) {
+        map.colorSpace = THREE.SRGBColorSpace;
+      }
+
+      const pbrMat = new THREE.MeshStandardMaterial({
+        map: map ?? undefined,
+        normalMap: normalMap ?? undefined,
+        roughnessMap: roughnessMap ?? undefined,
+        metalness: config.metalness ?? 0.3,
+        roughness: config.roughness ?? 0.55,
+        emissive: new THREE.Color(config.emissiveColor ?? '#000000'),
+        emissiveIntensity: config.emissiveIntensity ?? 0,
+        side: THREE.DoubleSide,
+      });
+
+      scene.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.material = pbrMat;
+        }
+      });
+    }
+
+    return {
+      scene,
+      animations,
+      fileName,
+      rotationX: config?.rotationX,
+      rotationY: config?.rotationY,
+    };
+  }
+
   public async loadFromFile(key: string, file: File): Promise<void> {
     const url = URL.createObjectURL(file);
     try {
-      const gltf = await this.loader.loadAsync(url);
-      this.models.set(key, {
-        scene: gltf.scene,
-        animations: gltf.animations ?? [],
-        fileName: file.name,
-      });
+      const loaded = await this.loadAsset(url, file.name);
+      this.models.set(key, loaded);
       this.onChange?.();
     } finally {
       URL.revokeObjectURL(url);
@@ -109,15 +199,20 @@ class ModelLibrary {
 
   public cloneNormalized(
     key: string,
-    targetHeight: number
+    targetHeight: number,
+    options?: { tintColor?: number; opacity?: number }
   ): { object: THREE.Object3D; mixer?: THREE.AnimationMixer } | null {
     const entry = this.models.get(key);
     if (!entry) return null;
 
     const cloned = SkeletonUtils.clone(entry.scene);
-    cloned.updateMatrixWorld(true);
+    const pivot = new THREE.Group();
+    pivot.add(cloned);
+    if (entry.rotationX) pivot.rotation.x = entry.rotationX;
+    if (entry.rotationY) pivot.rotation.y = entry.rotationY;
+    pivot.updateMatrixWorld(true);
 
-    const box = new THREE.Box3().setFromObject(cloned);
+    const box = new THREE.Box3().setFromObject(pivot);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     box.getSize(size);
@@ -127,24 +222,53 @@ class ModelLibrary {
     const scale = targetHeight / height;
 
     const wrapper = new THREE.Group();
-    cloned.scale.multiplyScalar(scale);
-    cloned.position.set(
+    pivot.scale.setScalar(scale);
+    pivot.position.set(
       -center.x * scale,
       -box.min.y * scale,
       -center.z * scale
     );
+
+    const hasOverride =
+      options?.tintColor !== undefined || options?.opacity !== undefined;
+
     cloned.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        child.castShadow = true;
-        child.receiveShadow = true;
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      if (hasOverride && mesh.material) {
+        const cloneMat = (m: THREE.Material): THREE.Material => {
+          const clonedM = m.clone();
+          if (clonedM instanceof THREE.MeshStandardMaterial) {
+            if (options?.tintColor !== undefined) {
+              clonedM.color.lerp(new THREE.Color(options.tintColor), 0.55);
+              clonedM.emissive.setHex(options.tintColor);
+              clonedM.emissiveIntensity = Math.max(clonedM.emissiveIntensity, 0.55);
+            }
+            if (options?.opacity !== undefined && options.opacity < 1) {
+              clonedM.transparent = true;
+              clonedM.opacity = options.opacity;
+            }
+          }
+          return clonedM;
+        };
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(cloneMat)
+          : cloneMat(mesh.material);
       }
     });
-    wrapper.add(cloned);
+
+    wrapper.add(pivot);
 
     let mixer: THREE.AnimationMixer | undefined;
-    if (entry.animations.length > 0) {
+    const validClips = entry.animations.filter(
+      (c) => c.duration > 0.05 && c.tracks.length > 0
+    );
+    if (validClips.length > 0) {
       mixer = new THREE.AnimationMixer(cloned);
-      const action = mixer.clipAction(entry.animations[0]);
+      const action = mixer.clipAction(validClips[0]);
       action.play();
     }
 

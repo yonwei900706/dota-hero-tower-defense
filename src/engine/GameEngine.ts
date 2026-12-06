@@ -115,6 +115,94 @@ export class GameEngine {
       // Ignore storage failures
     }
     this.reset(false);
+
+    if (
+      import.meta.env.DEV &&
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('preview') === 'terrorblade'
+    ) {
+      this.mode = 'endless';
+      this.reset(true);
+      this.waveIndex = 10;
+      this.waveActive = true;
+      const bossWave = getWaveDefinition(10, 'endless');
+      const bossGroup = bossWave.groups[bossWave.groups.length - 1];
+      if (bossGroup) {
+        this.creeps.push({
+          id: this.nextId++,
+          def: { ...bossGroup.creep, speed: 12 },
+          x: 740,
+          y: 440,
+          hp: bossGroup.creep.maxHp,
+          maxHp: bossGroup.creep.maxHp,
+          waypointIndex: 4,
+          distanceTraveled: 1400,
+          dead: false,
+          reachedEnd: false,
+          stunTimer: 0,
+          slowTimer: 0,
+          slowFactor: 0,
+          poisonTimer: 0,
+          poisonDps: 0,
+          poisonSourceTowerId: null,
+          armorDebuffTimer: 0,
+          armorDebuffAmount: 0,
+          hitFlashTimer: 0,
+          isBoss: true,
+          bossKind: 'terrorblade_boss',
+          spellBlockCooldown: 0,
+          slamCooldown: 99,
+          bossSkillCooldown: 99,
+          bossSkillCooldown2: 99,
+          magicImmuneTimer: 0,
+          regenTimer: 0,
+          phaseTriggered: false,
+          phaseTriggered2: false,
+          enraged: false,
+          aegisReviveFlash: 0,
+        });
+        this.creeps.push({
+          id: this.nextId++,
+          def: {
+            ...bossGroup.creep,
+            type: 'terrorblade_illusion',
+            name: 'Terrorblade Illusion',
+            isBoss: false,
+            bossKind: undefined,
+            speed: 14,
+          },
+          x: 610,
+          y: 720,
+          hp: 4000,
+          maxHp: 4000,
+          waypointIndex: 3,
+          distanceTraveled: 1100,
+          dead: false,
+          reachedEnd: false,
+          stunTimer: 0,
+          slowTimer: 0,
+          slowFactor: 0,
+          poisonTimer: 0,
+          poisonDps: 0,
+          poisonSourceTowerId: null,
+          armorDebuffTimer: 0,
+          armorDebuffAmount: 0,
+          hitFlashTimer: 0,
+          isBoss: false,
+          spellBlockCooldown: 0,
+          slamCooldown: 99,
+          bossSkillCooldown: 99,
+          bossSkillCooldown2: 99,
+          magicImmuneTimer: 0,
+          regenTimer: 0,
+          phaseTriggered: false,
+          phaseTriggered2: false,
+          enraged: false,
+          aegisReviveFlash: 0,
+        });
+        this.onStateChange();
+      }
+    }
   }
 
   public setMode(mode: GameMode): void {
