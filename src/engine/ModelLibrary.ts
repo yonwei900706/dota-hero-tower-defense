@@ -14,6 +14,7 @@ export interface ManifestModelConfig {
   colorMap?: string;
   normalMap?: string;
   roughnessMap?: string;
+  textureMap?: Record<string, string>;
   emissiveColor?: string;
   emissiveIntensity?: number;
   metalness?: number;
@@ -21,6 +22,11 @@ export interface ManifestModelConfig {
   rotationX?: number;
   rotationY?: number;
 }
+
+const DUMMY_TRANSPARENT_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+const FLAT_NORMAL_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY2ho+P8fAAaCAv+ce/dzAAAAAElFTkSuQmCC';
 
 export const MODEL_SLOTS: ModelSlotInfo[] = [
   { key: 'sniper', label: 'Sniper', category: 'Hero' },
@@ -59,14 +65,30 @@ class ModelLibrary {
   private initialized = false;
 
   constructor() {
-    const fbxManager = new THREE.LoadingManager();
-    fbxManager.setURLModifier((reqUrl) => {
-      if (reqUrl.toLowerCase().endsWith('.tga')) {
-        return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    this.fbxLoader = new FBXLoader(this.createFbxManager());
+  }
+
+  private createFbxManager(textureMap?: Record<string, string>): THREE.LoadingManager {
+    const normalizedMap = new Map<string, string>();
+    if (textureMap) {
+      for (const [k, v] of Object.entries(textureMap)) {
+        normalizedMap.set(k.toLowerCase(), v);
+      }
+    }
+
+    const manager = new THREE.LoadingManager();
+    manager.setURLModifier((reqUrl) => {
+      const baseName = (reqUrl.split(/[\\/]/).pop() ?? '').split('?')[0].toLowerCase();
+      const mapped = normalizedMap.get(baseName);
+      if (mapped) {
+        return mapped;
+      }
+      if (baseName.endsWith('.tga')) {
+        return baseName.includes('normal') ? FLAT_NORMAL_PNG : DUMMY_TRANSPARENT_PNG;
       }
       return reqUrl;
     });
-    this.fbxLoader = new FBXLoader(fbxManager);
+    return manager;
   }
 
   public async init(onChange: () => void): Promise<void> {
@@ -119,7 +141,10 @@ class ModelLibrary {
     let animations: THREE.AnimationClip[] = [];
 
     if (isFbx) {
-      const group = await this.fbxLoader.loadAsync(url);
+      const loader = config?.textureMap
+        ? new FBXLoader(this.createFbxManager(config.textureMap))
+        : this.fbxLoader;
+      const group = await loader.loadAsync(url);
       scene = group;
       animations = group.animations ?? [];
     } else {
@@ -157,6 +182,33 @@ class ModelLibrary {
         if (mesh.isMesh) {
           mesh.material = pbrMat;
         }
+      });
+    } else if (isFbx && config?.textureMap) {
+      const toPbr = (m: THREE.Material): THREE.Material => {
+        const src = m as THREE.MeshPhongMaterial | THREE.MeshLambertMaterial;
+        const oldMap = src.map ?? null;
+        const oldNormal = 'normalMap' in src ? src.normalMap ?? null : null;
+        if (oldMap) {
+          oldMap.colorSpace = THREE.SRGBColorSpace;
+        }
+        return new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: oldMap ?? undefined,
+          normalMap: oldNormal ?? undefined,
+          roughness: config.roughness ?? 0.52,
+          metalness: config.metalness ?? 0.22,
+          emissive: new THREE.Color(config.emissiveColor ?? '#000000'),
+          emissiveIntensity: config.emissiveIntensity ?? 0,
+          side: THREE.DoubleSide,
+        });
+      };
+
+      scene.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.material) return;
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(toPbr)
+          : toPbr(mesh.material);
       });
     }
 

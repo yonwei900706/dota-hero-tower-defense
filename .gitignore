@@ -4,7 +4,10 @@ dist-ssr/
 .cloudflare/
 source/
 textures/
-/dota_2_zeus_arcana.glb
+materials/
+/*.fbx
+/*.glb
+/*.ma
 *.local
 .DS_Store
 Thumbs.db

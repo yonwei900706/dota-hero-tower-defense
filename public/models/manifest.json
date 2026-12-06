@@ -1,5 +1,60 @@
 {
   "models": {
+    "crystal_maiden": {
+      "url": "/models/heroes/crystal_maiden/crystal_maiden_econ.fbx",
+      "textureMap": {
+        "__crystal_maiden_base_color.tga": "/models/heroes/crystal_maiden/__crystal_maiden_base_color.png",
+        "__crystal_maiden_base_normal.tga": "/models/heroes/crystal_maiden/__crystal_maiden_base_normal.png",
+        "crystal_maiden_arms_color.tga": "/models/heroes/crystal_maiden/crystal_maiden_arms_color.png",
+        "crystal_maiden_arms_normal.tga": "/models/heroes/crystal_maiden/crystal_maiden_arms_normal.png",
+        "crystal_maiden_back_color.tga": "/models/heroes/crystal_maiden/crystal_maiden_back_color.png",
+        "crystal_maiden_back_normal.tga": "/models/heroes/crystal_maiden/crystal_maiden_back_normal.png",
+        "crystal_maiden_head_color.tga": "/models/heroes/crystal_maiden/crystal_maiden_head_color.png",
+        "crystal_maiden_head_normal.tga": "/models/heroes/crystal_maiden/crystal_maiden_head_normal.png",
+        "crystal_maiden_shoulder_color.tga": "/models/heroes/crystal_maiden/crystal_maiden_shoulder_color.png",
+        "crystal_maiden_shoulder_normal.tga": "/models/heroes/crystal_maiden/crystal_maiden_shoulder_normal.png",
+        "crystal_maiden_weapon_color.tga": "/models/heroes/crystal_maiden/crystal_maiden_weapon_color.png"
+      },
+      "emissiveColor": "#38bdf8",
+      "emissiveIntensity": 0.08,
+      "metalness": 0.2,
+      "roughness": 0.5
+    },
+    "earthshaker": {
+      "url": "/models/heroes/earthshaker/earthshaker_econ.fbx",
+      "textureMap": {
+        "__earthshaker_base_color.tga": "/models/heroes/earthshaker/__earthshaker_base_color.png",
+        "earthshaker_belt_color.tga": "/models/heroes/earthshaker/earthshaker_belt_color.png",
+        "earthshaker_belt_normal.tga": "/models/heroes/earthshaker/earthshaker_belt_normal.png",
+        "earthshaker_bracers_color.tga": "/models/heroes/earthshaker/earthshaker_bracers_color.png",
+        "earthshaker_bracers_normal.tga": "/models/heroes/earthshaker/earthshaker_bracers_normal.png",
+        "earthshaker_totem_color.tga": "/models/heroes/earthshaker/earthshaker_totem_color.png",
+        "earthshaker_totem_normal.tga": "/models/heroes/earthshaker/earthshaker_totem_normal.png"
+      },
+      "emissiveColor": "#f59e0b",
+      "emissiveIntensity": 0.06,
+      "metalness": 0.25,
+      "roughness": 0.55
+    },
+    "lina": {
+      "url": "/models/heroes/lina/lina_econ.fbx",
+      "textureMap": {
+        "__lina_base_color.tga": "/models/heroes/lina/__lina_base_color.png",
+        "__lina_base_normal.tga": "/models/heroes/lina/__lina_base_normal.png",
+        "lina_arms_color.tga": "/models/heroes/lina/lina_arms_color.png",
+        "lina_arms_normal.tga": "/models/heroes/lina/lina_arms_normal.png",
+        "lina_belt_color.tga": "/models/heroes/lina/lina_belt_color.png",
+        "lina_belt_normal.tga": "/models/heroes/lina/lina_belt_normal.png",
+        "lina_head_color.tga": "/models/heroes/lina/lina_head_color.png",
+        "lina_head_normal.tga": "/models/heroes/lina/lina_head_normal.png",
+        "lina_neck_color.tga": "/models/heroes/lina/lina_neck_color.png",
+        "lina_neck_normal.tga": "/models/heroes/lina/lina_neck_normal.png"
+      },
+      "emissiveColor": "#f97316",
+      "emissiveIntensity": 0.12,
+      "metalness": 0.22,
+      "roughness": 0.48
+    },
     "zeus": {
       "url": "/models/heroes/zeus.glb"
     },

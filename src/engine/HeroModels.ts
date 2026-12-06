@@ -126,6 +126,20 @@ export function createHeroRig(heroId: HeroId, modelRevision = 0): HeroRig {
     body.add(custom.object);
     mixer = custom.mixer;
     isCustomModel = true;
+    if (heroId === 'crystal_maiden' || heroId === 'drow_ranger') {
+      cmAuraRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.1, 1.25, 36),
+        new THREE.MeshBasicMaterial({
+          color: heroId === 'crystal_maiden' ? 0x38bdf8 : 0x818cf8,
+          transparent: true,
+          opacity: 0.38,
+          side: THREE.DoubleSide,
+        })
+      );
+      cmAuraRing.rotation.x = -Math.PI / 2;
+      cmAuraRing.position.y = 0.05;
+      root.add(cmAuraRing);
+    }
   } else if (heroId === 'sniper') {
     buildSniper(body, weaponPivot);
   } else if (heroId === 'crystal_maiden') {
